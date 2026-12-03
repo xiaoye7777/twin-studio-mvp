@@ -8,6 +8,8 @@ import UiSection from '@/components/ui/UiSection.vue'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
 import UiText from '@/components/ui/UiText.vue'
 import { useSession } from '@/studio/context'
+import AreaFields from './AreaFields.vue'
+import PathFields from './PathFields.vue'
 import ModelMaterial from './ModelMaterial.vue'
 import PanelInstanceFields from './PanelInstanceFields.vue'
 
@@ -71,6 +73,8 @@ const rows = computed(() => allRows.filter(row => node.value?.kind !== 'panel' |
       </UiRow>
     </UiSection>
 
+    <AreaFields v-if="node?.kind === 'area'" :key="node.id" :node="node" />
+    <PathFields v-if="node?.kind === 'path'" :key="node.id" :node="node" />
     <ModelMaterial v-if="node?.kind === 'model'" :key="node.id" :node="node" />
     <PanelInstanceFields v-if="node?.kind === 'panel'" :key="node.id" :node="node" />
   </div>

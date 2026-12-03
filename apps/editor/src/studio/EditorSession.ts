@@ -88,7 +88,7 @@ export class EditorSession {
     drawingPoints: 0,
     drawingError: '',
     distance: 0,
-    measurementDone: false,
+    measurementCount: 0,
     lockScaleRatio: true,
     canUndo: false,
     canRedo: false,
@@ -378,6 +378,7 @@ export class EditorSession {
 
   private async withCleanFrame(render: () => Promise<Blob | null>): Promise<Blob | null> {
     const helpers = this.doc.value.settings.helpers
+    this.drawing.ruler.completed.visible = false
     this.drawing.preview.visible = false
     this.engine.setHelpers({ grid: false, axes: false })
     this.gizmo.setVisible(false)
@@ -389,6 +390,7 @@ export class EditorSession {
       return await render()
     } finally {
       if (!this.disposed) {
+        this.drawing.ruler.completed.visible = this.ui.mode === 'edit'
         this.drawing.preview.visible = this.drawingActive && this.ui.mode === 'edit'
         if (this.ui.mode === 'edit') this.engine.setHelpers(helpers)
         this.refreshSelectionVisuals()
@@ -530,6 +532,7 @@ export class EditorSession {
     this.panels.stopPlacing()
     this.clearSelection()
     this.ui.contextMenu = null
+    this.drawing.ruler.completed.visible = false
     this.ui.mode = 'preview'
     this.panelLayer.setPlaying(true)
     this.engine.setHelpers({ grid: false, axes: false })
@@ -576,6 +579,7 @@ export class EditorSession {
     this.ui.previewEventName = ''
     this.engine.rig.cancelFlight()
     this.panelLayer.setPlaying(false)
+    this.drawing.ruler.completed.visible = true
     this.ui.mode = 'edit'
     this.engine.setOutlined('selection', [])
     this.engine.setHelpers(this.doc.value.settings.helpers)

@@ -97,6 +97,15 @@ function onDrop(event: DragEvent): void {
         </button>
       </div>
 
+      <button
+        v-if="editing && ui.measurementCount"
+        class="viewport__clear-rulers s-float s-btn"
+        data-testid="clear-rulers"
+        @click="session.drawing.clearMeasurements()"
+      >
+        清除测距标记（{{ ui.measurementCount }}）
+      </button>
+
       <!-- 固定视角 -->
       <div class="viewport__views s-float" data-testid="viewport-views">
         <button
@@ -129,18 +138,16 @@ function onDrop(event: DragEvent): void {
       </div>
       <div v-if="editing && session.drawingActive" class="viewport__hint s-float" role="status">
         <span v-if="ui.tool === 'distance'">总距离 {{ ui.distance.toFixed(2) }} 米 · </span>
-        <template v-if="ui.measurementDone">单击重新测量 · Esc 退出</template>
-        <template v-else>
-          {{
-            ui.drawingError ||
-            (ui.drawingPoints
-              ? '已取 ' + ui.drawingPoints + ' 点'
-              : ui.tool === 'area'
-                ? '沿地面选取至少三个顶点'
-                : '单击起点')
-          }}
-          · 单击加点 · 双击或回车完成 · Esc 取消
-        </template>
+
+        {{
+          ui.drawingError ||
+          (ui.drawingPoints
+            ? '已取 ' + ui.drawingPoints + ' 点'
+            : ui.tool === 'area'
+              ? '沿地面选取至少三个顶点'
+              : '单击起点')
+        }}
+        · 单击加点 · 双击或回车完成 · Esc 取消
       </div>
       <div v-if="placingGroup" class="viewport__hint s-float" data-testid="placing-hint">
         往「{{ placingGroup.name }}」添加面板：在场景里单击放置 · <span class="s-kbd">Esc</span> 或右键结束
@@ -224,6 +231,11 @@ function onDrop(event: DragEvent): void {
 .viewport__view:hover {
   background: var(--s-hover);
   color: var(--s-fg);
+}
+.viewport__clear-rulers {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
 }
 .viewport__badge {
   position: absolute;

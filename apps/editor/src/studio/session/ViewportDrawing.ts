@@ -4,6 +4,7 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { identityTransform, newId, uniqueName } from '@twin-studio/core'
 import type { EditorSession, EditorTool } from '../EditorSession'
+import { RulerMarks } from './RulerMarks'
 
 // Matches the scene format's maximum path length, with one extra slot for the cursor.
 const MAX_POINTS = 500
@@ -16,6 +17,7 @@ export function isDrawingTool(tool: EditorTool): tool is DrawingTool {
 
 export class ViewportDrawing {
   readonly preview = new Group()
+  readonly ruler: RulerMarks
   private readonly points: Vector3[] = []
   private readonly positions = new BufferAttribute(new Float32Array((MAX_POINTS + 1) * 3), 3)
   private readonly geometry = new BufferGeometry()
@@ -50,7 +52,8 @@ export class ViewportDrawing {
       this.preview.add(object)
     }
     this.preview.visible = false
-    session.engine.overlay.add(this.preview)
+    this.ruler = new RulerMarks(this.preview)
+    session.engine.overlay.add(this.preview, this.ruler.completed)
   }
 
   pointAt(x: number, y: number): Vector3 | null {
@@ -78,7 +81,6 @@ export class ViewportDrawing {
   /** Show the last segment up to the pointer without adding it to the document. */
   showCursor(point: Vector3 | null): void {
     const ui = this.session.ui
-    if (ui.measurementDone) return
     const count = this.points.length
     if (point) this.setVertex(count, point)
     const visible = count + (point ? 1 : 0)
@@ -90,6 +92,7 @@ export class ViewportDrawing {
     this.segments.instanceCount = segmentCount
     if (ui.tool === 'distance') {
       const last = this.points.at(-1)
+      this.ruler.update(this.points, point)
       ui.distance = this.fixedLength + (last && point ? last.distanceTo(point) : 0)
     }
   }
@@ -99,7 +102,6 @@ export class ViewportDrawing {
   addPoint(point: Vector3 | null): void {
     if (!point) return
     const ui = this.session.ui
-    if (ui.measurementDone) this.clearPoints()
     const last = this.points.at(-1)
     if (last?.equals(point) || this.points.length >= MAX_POINTS) return
     if (ui.tool === 'area' && this.points.length >= 3 && point.equals(this.points[0]!)) return
@@ -113,7 +115,6 @@ export class ViewportDrawing {
   }
 
   undoPoint(): void {
-    this.session.ui.measurementDone = false
     this.session.ui.drawingError = ''
     const removed = this.points.pop()
     const last = this.points.at(-1)
@@ -128,7 +129,9 @@ export class ViewportDrawing {
     const tool = this.session.ui.tool
     if (tool === 'distance') {
       this.showCursor(null)
-      this.session.ui.measurementDone = true
+      this.ruler.finish(this.points, this.fixedLength, this.stroke)
+      this.session.ui.measurementCount++
+      this.session.setTool('select')
       return
     }
     if (tool !== 'flow' && tool !== 'area') return
@@ -184,7 +187,6 @@ export class ViewportDrawing {
   private clearPoints(): void {
     this.fixedLength = 0
     this.session.ui.distance = 0
-    this.session.ui.measurementDone = false
     this.session.ui.drawingError = ''
     this.points.length = 0
     this.session.ui.drawingPoints = 0
@@ -196,7 +198,15 @@ export class ViewportDrawing {
     this.preview.visible = false
   }
 
+  clearMeasurements(): void {
+    this.ruler.clear()
+    this.session.ui.measurementCount = 0
+  }
+
   dispose(): void {
+    this.ruler.update([], null)
+    this.clearMeasurements()
+    this.ruler.completed.removeFromParent()
     this.preview.removeFromParent()
     this.geometry.dispose()
     this.segments.dispose()

@@ -22,6 +22,7 @@ export * from './infrastructure/assets/sceneAssetDownloads'
 export * from './infrastructure/scenes/SceneRepository'
 export * from './infrastructure/data'
 
+export { TextSprite } from './runtime/scene/textSprite'
 export * from './runtime/scene/objectMetadata'
 export * from './runtime/scene/ImportedAssetResourceRegistry'
 export * from './runtime/scene/SceneSync'

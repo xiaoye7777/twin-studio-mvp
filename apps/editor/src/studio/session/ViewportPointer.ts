@@ -7,6 +7,7 @@ import type { EditorSession } from '../EditorSession'
  */
 export class ViewportPointer {
   private pressed: { x: number; y: number; button: number } | null = null
+  private drawingClick = false
   private hoverX = 0
   private hoverY = 0
   private hoverFrame: number | null = null
@@ -17,7 +18,7 @@ export class ViewportPointer {
     canvas.addEventListener('pointermove', this.onPointerMove)
     canvas.addEventListener('pointerleave', this.onPointerLeave)
     window.addEventListener('pointerup', this.onPointerUp)
-    canvas.addEventListener('dblclick', this.onDoubleClick)
+    canvas.addEventListener('click', this.onDrawingClick)
     canvas.addEventListener('contextmenu', this.onContextMenu)
   }
 
@@ -28,7 +29,7 @@ export class ViewportPointer {
     canvas.removeEventListener('pointermove', this.onPointerMove)
     canvas.removeEventListener('pointerleave', this.onPointerLeave)
     window.removeEventListener('pointerup', this.onPointerUp)
-    canvas.removeEventListener('dblclick', this.onDoubleClick)
+    canvas.removeEventListener('click', this.onDrawingClick)
     canvas.removeEventListener('contextmenu', this.onContextMenu)
   }
 
@@ -37,6 +38,7 @@ export class ViewportPointer {
   }
 
   private readonly onPointerDown = (event: PointerEvent): void => {
+    this.drawingClick = false
     this.pressed = { x: event.clientX, y: event.clientY, button: event.button }
   }
 
@@ -47,7 +49,7 @@ export class ViewportPointer {
     if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4) return
     if (event.target !== this.session.canvas) return
     if (this.session.drawingActive) {
-      if (start.button === 0) this.session.drawing.addPoint(this.session.drawing.pointAt(event.clientX, event.clientY))
+      this.drawingClick = start.button === 0
       if (start.button === 2) this.session.setTool('select')
       return
     }
@@ -81,8 +83,13 @@ export class ViewportPointer {
     if (this.session.ui.mode === 'edit') event.preventDefault()
   }
 
-  private readonly onDoubleClick = (): void => {
-    if (this.editing && this.session.drawingActive) this.session.drawing.finish()
+  private readonly onDrawingClick = (event: MouseEvent): void => {
+    if (!this.drawingClick || !this.editing || !this.session.drawingActive) return
+    this.drawingClick = false
+    // The browser counts clicks using the user's double-click settings, including small pointer movements.
+    if (event.detail === 2) this.session.drawing.finish()
+    else if (event.detail <= 1)
+      this.session.drawing.addPoint(this.session.drawing.pointAt(event.clientX, event.clientY))
   }
 
   private readonly onPointerMove = (event: PointerEvent): void => {
