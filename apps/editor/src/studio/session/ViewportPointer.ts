@@ -46,8 +46,8 @@ export class ViewportPointer {
     if (!start || !this.editing) return
     if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4) return
     if (event.target !== this.session.canvas) return
-    if (this.session.ui.tool === 'flow') {
-      if (start.button === 0) this.session.flow.addPoint(this.session.engine.pointAt(event.clientX, event.clientY))
+    if (this.session.drawingActive) {
+      if (start.button === 0) this.session.drawing.addPoint(this.session.drawing.pointAt(event.clientX, event.clientY))
       if (start.button === 2) this.session.setTool('select')
       return
     }
@@ -82,7 +82,7 @@ export class ViewportPointer {
   }
 
   private readonly onDoubleClick = (): void => {
-    if (this.editing && this.session.ui.tool === 'flow') this.session.flow.finish()
+    if (this.editing && this.session.drawingActive) this.session.drawing.finish()
   }
 
   private readonly onPointerMove = (event: PointerEvent): void => {
@@ -92,8 +92,8 @@ export class ViewportPointer {
     this.hoverFrame = requestAnimationFrame(() => {
       this.hoverFrame = null
       if (this.session.disposed || !this.editing || this.pressed || this.session.gizmo.dragging) return
-      if (this.session.ui.tool === 'flow')
-        return this.session.flow.showCursor(this.session.engine.pointAt(this.hoverX, this.hoverY))
+      if (this.session.drawingActive)
+        return this.session.drawing.showCursor(this.session.drawing.pointAt(this.hoverX, this.hoverY))
       this.setHovered(this.session.ui.placing ? null : this.pickNode(this.hoverX, this.hoverY))
     })
   }
@@ -101,7 +101,7 @@ export class ViewportPointer {
   private readonly onPointerLeave = (): void => {
     if (this.hoverFrame !== null) cancelAnimationFrame(this.hoverFrame)
     this.hoverFrame = null
-    if (this.session.ui.tool === 'flow') this.session.flow.showCursor(null)
+    if (this.session.drawingActive) this.session.drawing.showCursor(null)
     this.setHovered(null)
   }
 

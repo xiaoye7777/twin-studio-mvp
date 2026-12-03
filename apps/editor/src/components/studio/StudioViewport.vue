@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /** 三维视口：画布、左侧编辑快捷栏、顶部固定视角、接收拖进来的模型、放置面板和预览的提示、右键菜单。 */
 import { ElMessage } from 'element-plus'
-import { Expand, MousePointer2, Move, Rotate3d, Scaling, Spline } from 'lucide-vue-next'
+import { Expand, MousePointer2, Move, Rotate3d, Scaling, Spline, SquareDashed, Ruler } from 'lucide-vue-next'
 import { computed, inject, ref } from 'vue'
 import { ASSET_DRAG_MIME, readAssetDrag } from '@/library/assetDrag'
 import { SessionKey } from '@/studio/context'
+import type { DrawingTool } from '@/studio/session/ViewportDrawing'
 import type { EditorTool } from '@/studio/EditorSession'
 import ViewportMenu from './ViewportMenu.vue'
 
@@ -22,6 +23,11 @@ const tools: Array<{ id: EditorTool; icon: unknown; label: string; key: string }
   { id: 'rotate', icon: Rotate3d, label: '旋转', key: 'E' },
   { id: 'scale', icon: Scaling, label: '等比缩放', key: 'R' },
 ]
+const drawingTools = [
+  { id: 'flow', icon: Spline, label: '绘制能流线' },
+  { id: 'area', icon: SquareDashed, label: '绘制区域' },
+  { id: 'distance', icon: Ruler, label: '测距' },
+] as const satisfies ReadonlyArray<{ id: DrawingTool; icon: unknown; label: string }>
 const placingGroup = computed(() => (ui.value?.placing ? session.value?.node(ui.value.placing) : null))
 
 function onDragOver(event: DragEvent): void {
@@ -38,7 +44,7 @@ function onDrop(event: DragEvent): void {
   const payload = readAssetDrag(event.dataTransfer)
   if (!current?.ui.ready || payload?.type !== 'asset' || !editing.value) return
   try {
-    if (current.ui.tool === 'flow') current.setTool('select')
+    if (current.drawingActive) current.setTool('select')
     current.nodes.addModel(
       payload.assetId,
       payload.name,
@@ -54,7 +60,7 @@ function onDrop(event: DragEvent): void {
 <template>
   <div
     class="viewport"
-    :class="{ 'is-dropping': dropping, 'is-placing': !!ui?.placing || ui?.tool === 'flow' }"
+    :class="{ 'is-dropping': dropping, 'is-placing': !!ui?.placing || session?.drawingActive }"
     data-testid="viewport"
     @dragover="onDragOver"
     @dragleave="dropping = false"
@@ -77,15 +83,17 @@ function onDrop(event: DragEvent): void {
           <component :is="tool.icon" :size="15" />
         </button>
         <button
+          v-for="tool in drawingTools"
+          :key="tool.id"
           class="s-icon-btn"
-          :class="{ 'is-active': ui.tool === 'flow' }"
-          :aria-pressed="ui.tool === 'flow'"
-          title="绘制能流线"
-          aria-label="绘制能流线"
-          data-testid="tool-flow"
-          @click="session.setTool(ui.tool === 'flow' ? 'select' : 'flow')"
+          :class="{ 'is-active': ui.tool === tool.id }"
+          :aria-pressed="ui.tool === tool.id"
+          :title="tool.label"
+          :aria-label="tool.label"
+          :data-testid="`tool-${tool.id}`"
+          @click="session.setTool(ui.tool === tool.id ? 'select' : tool.id)"
         >
-          <Spline :size="15" />
+          <component :is="tool.icon" :size="15" />
         </button>
       </div>
 
@@ -119,8 +127,20 @@ function onDrop(event: DragEvent): void {
         {{ ui.previewEventName ? `通知大屏：${ui.previewEventName}` : '点击对象查看数据' }} ·
         <span class="s-kbd">Esc</span> 退出
       </div>
-      <div v-if="editing && ui.tool === 'flow'" class="viewport__hint s-float" role="status">
-        {{ ui.flowPoints ? '已取 ' + ui.flowPoints + ' 点' : '单击起点' }} · 单击加点 · 双击或回车完成 · Esc 取消
+      <div v-if="editing && session.drawingActive" class="viewport__hint s-float" role="status">
+        <span v-if="ui.tool === 'distance'">总距离 {{ ui.distance.toFixed(2) }} 米 · </span>
+        <template v-if="ui.measurementDone">单击重新测量 · Esc 退出</template>
+        <template v-else>
+          {{
+            ui.drawingError ||
+            (ui.drawingPoints
+              ? '已取 ' + ui.drawingPoints + ' 点'
+              : ui.tool === 'area'
+                ? '沿地面选取至少三个顶点'
+                : '单击起点')
+          }}
+          · 单击加点 · 双击或回车完成 · Esc 取消
+        </template>
       </div>
       <div v-if="placingGroup" class="viewport__hint s-float" data-testid="placing-hint">
         往「{{ placingGroup.name }}」添加面板：在场景里单击放置 · <span class="s-kbd">Esc</span> 或右键结束
@@ -222,6 +242,7 @@ function onDrop(event: DragEvent): void {
 .viewport__hint {
   position: absolute;
   bottom: 14px;
+  pointer-events: none;
   left: 50%;
   padding: 7px 14px;
   color: var(--s-fg);
