@@ -24,6 +24,8 @@ import {
   createLightObject,
   disposeOwned,
 } from './nodeObjects'
+import { isPartSurface } from '../../engine/ModelLoader'
+import { ModelAnimator } from './ModelAnimator'
 import { ModelMaterials } from './modelMaterial'
 import { PanelObject } from '../panels/PanelObject'
 import { ImportedAssetResourceRegistry } from './ImportedAssetResourceRegistry'
@@ -32,7 +34,7 @@ import { setEditorMetadata } from './objectMetadata'
 /** 渲染场景文档要用到的引擎能力；TwinEngine 满足它。 */
 export type SceneHost = Pick<
   TwinEngine,
-  'addObject' | 'removeObject' | 'loadGLTFModel' | 'getScene' | 'applySettings' | 'setHelpers' | 'flyTo'
+  'addObject' | 'removeObject' | 'loadGLTFModel' | 'getScene' | 'applySettings' | 'setHelpers' | 'flyTo' | 'onFrame'
 > & { readonly environmentStatus: string }
 
 export interface SceneSyncOptions {
@@ -45,6 +47,8 @@ export interface SceneSyncResult {
 }
 
 interface MountedNode {
+  parts?: Map<string, { object: Object3D; depth: number; visible: boolean }>
+  animator?: ModelAnimator
   materials?: ModelMaterials
   /** 上次应用到 object 的节点；还没应用过是 null。 */
   node: SceneNodeV2 | null
@@ -81,12 +85,41 @@ export class SceneSync {
   private started = false
   private disposed = false
 
+  private readonly stopFrame: () => void
+
   constructor(
     private readonly host: SceneHost,
     private readonly assets: AssetRepository,
     readonly resources = new ImportedAssetResourceRegistry(),
     private readonly options: SceneSyncOptions = {},
-  ) {}
+  ) {
+    this.stopFrame = host.onFrame(delta => {
+      for (const entry of this.mounted.values()) if (entry.animator?.active) entry.animator.update(delta)
+    })
+  }
+
+  hasParts(id: string) {
+    return Boolean(this.mounted.get(id)?.parts?.size)
+  }
+  partsOf(id: string) {
+    return Array.from(this.mounted.get(id)?.parts ?? [], ([id, { object, depth }]) => ({
+      id,
+      depth,
+      name: object.userData.name || object.name || id,
+    }))
+  }
+  partObject(id: string, partId: string) {
+    return this.mounted.get(id)?.parts?.get(partId)?.object
+  }
+  animatorFor(id: string) {
+    return this.mounted.get(id)?.animator
+  }
+  clipsOf(id: string) {
+    return this.animatorFor(id)?.clipNames ?? []
+  }
+  resetAnimations() {
+    for (const entry of this.mounted.values()) entry.animator?.clearTriggered()
+  }
 
   get environmentStatus(): string {
     return this.host.environmentStatus
@@ -107,8 +140,8 @@ export class SceneSync {
     return this.mounted.get(nodeId)?.object ?? null
   }
 
-  modelBaseLook(nodeId: string) {
-    return this.mounted.get(nodeId)?.materials?.baseLook()
+  modelBaseLook(nodeId: string, partId?: string) {
+    return this.mounted.get(nodeId)?.materials?.baseLook(partId ? this.partObject(nodeId, partId) : undefined)
   }
 
   /** 对象属于哪个文档节点（从模型内部的网格往上找）。 */
@@ -144,6 +177,7 @@ export class SceneSync {
   dispose(): void {
     if (this.disposed) return
     this.disposed = true
+    this.stopFrame()
     this.resources.dispose()
     for (const entry of this.mounted.values()) this.disposeNode(entry)
     this.mounted.clear()
@@ -191,11 +225,15 @@ export class SceneSync {
         entry.object.name = node.name
         entry.object.visible = node.visible
         applySceneTransform(entry.object, node.transform)
-        if (
-          node.kind === 'model' &&
-          node.model.material !== (entry.node?.kind === 'model' ? entry.node.model.material : undefined)
-        )
-          entry.materials?.apply(node.model.material)
+        if (node.kind === 'model' && (entry.node?.kind !== 'model' || node.model !== entry.node.model)) {
+          const before = entry.node?.kind === 'model' ? entry.node.model : null
+          if (!before || before.material !== node.model.material || before.overrides !== node.model.overrides) {
+            for (const [id, part] of entry.parts ?? [])
+              part.object.visible = node.model.overrides?.[id]?.visible ?? part.visible
+            entry.materials?.apply(node.model.material, node.model.overrides)
+          }
+          if (!before || before.animation !== node.model.animation) entry.animator?.configure(node.model.animation)
+        }
         entry.node = node
       }
 
@@ -285,7 +323,15 @@ export class SceneSync {
         assetId: node.model.assetId,
         instanceId: node.id,
       })
-      return { node: null, object: this.tag(model, node), materials: new ModelMaterials(model) }
+      const parts: NonNullable<MountedNode['parts']> = new Map()
+      model.traverse(object => {
+        const id = object.userData.assetNodeId
+        if (object === model || typeof id !== 'string' || isPartSurface(object)) return
+        const parent = object.parent?.userData.assetNodeId
+        parts.set(id, { object, depth: (parts.get(parent)?.depth ?? -1) + 1, visible: object.visible })
+      })
+      const animator = model.animations.length ? new ModelAnimator(model, model.animations) : undefined
+      return { node: null, object: this.tag(model, node), materials: new ModelMaterials(model), parts, animator }
     } catch (error) {
       this.assertActive()
       this.failed.set(node.id, node.model.assetId)
@@ -313,6 +359,7 @@ export class SceneSync {
   }
 
   private disposeNode(entry: MountedNode): void {
+    entry.animator?.dispose()
     entry.materials?.dispose()
     if (entry.object instanceof PanelObject) entry.object.dispose()
     else if (entry.node && !['model', 'group', 'panel-group'].includes(entry.node.kind)) disposeOwned(entry.object)

@@ -50,6 +50,7 @@ function onDrop(event: DragEvent): void {
       payload.name,
       current.engine.pointAt(event.clientX, event.clientY),
       payload.scale,
+      payload.filename,
     )
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '放置模型失败')

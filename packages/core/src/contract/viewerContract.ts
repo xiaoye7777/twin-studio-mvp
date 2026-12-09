@@ -1,4 +1,4 @@
-import type { InteractionMetadata, InteractionTrigger } from '../domain/interactions'
+import type { AnimationPlayMode, InteractionMetadata, InteractionTrigger } from '../domain/interactions'
 /*
  * Viewer SDK 对外的类型：事件、运行时状态、公开 API。
  * 改这里要同步 packages/viewer/index.d.ts（手写的对外声明），pnpm type-check 会检查两者是否一致。
@@ -124,6 +124,8 @@ export interface TwinSceneViewerPublicApi {
   getSelection(): ViewerSelection
   clearSelection(): void
   /** 相机聚焦到对象。 */
+  playAnimation(nodeId: string, clip: string, mode?: AnimationPlayMode): boolean
+  stopAnimation(nodeId: string, clip?: string): boolean
   focusTarget(target: TwinBindingTarget): Promise<boolean>
   /** 相机聚焦到绑定了这台设备的对象。 */
   focusDevice(deviceId: string): Promise<boolean>

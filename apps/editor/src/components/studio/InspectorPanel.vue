@@ -6,6 +6,7 @@ import { useShell } from '@/studio/shell'
 import NodeInteractions from './inspector/NodeInteractions.vue'
 import NodeEffects from './inspector/NodeEffects.vue'
 import NodeData from './inspector/NodeData.vue'
+import UiRow from '@/components/ui/UiRow.vue'
 import NodeProperties from './inspector/NodeProperties.vue'
 import PanelGroupInspector from './inspector/PanelGroupInspector.vue'
 import SceneData from './inspector/SceneData.vue'
@@ -14,6 +15,11 @@ import SceneEnvironment from './inspector/SceneEnvironment.vue'
 const session = useSession()
 const shell = useShell()
 const nodes = computed(() => session.selection.value.flatMap(id => session.node(id) ?? []))
+const model = computed(() => (nodes.value.length === 1 && nodes.value[0]?.kind === 'model' ? nodes.value[0] : null))
+const parts = computed(() => {
+  void session.ui.syncRevision
+  return model.value ? session.sync.partsOf(model.value.id) : []
+})
 const panelGroup = computed(() => {
   const node = nodes.value.length === 1 ? nodes.value[0]! : null
   return node?.kind === 'panel-group' ? node : null
@@ -29,6 +35,10 @@ const nodeTabs = [
   { id: 'effects', label: '特效' },
   { id: 'interactions', label: '交互' },
 ] as const
+function selectTab(tab: (typeof nodeTabs)[number]['id']): void {
+  shell.nodeTab = tab
+  if (model.value && (tab === 'interactions' || tab === 'effects')) session.select([model.value.id])
+}
 const sceneTabs = [
   { id: 'environment', label: '环境' },
   { id: 'data', label: '数据' },
@@ -46,7 +56,7 @@ const sceneTabs = [
           class="s-tab"
           :class="{ 'is-active': shell.nodeTab === tab.id }"
           :data-testid="`inspector-tab-${tab.id}`"
-          @click="shell.nodeTab = tab.id"
+          @click="selectTab(tab.id)"
         >
           {{ tab.label }}
         </button>
@@ -73,6 +83,17 @@ const sceneTabs = [
       <span v-else class="inspector__title">{{ title }}</span>
     </div>
     <div class="s-scroll">
+      <UiRow v-if="model && parts.length && ['properties', 'data'].includes(shell.nodeTab)" label="编辑目标">
+        <select
+          class="s-select"
+          aria-label="选择模型部件"
+          :value="session.ui.selectedPart"
+          @change="session.selectPart(model.id, ($event.target as HTMLSelectElement).value)"
+        >
+          <option value="">整个模型</option>
+          <option v-for="part in parts" :key="part.id" :value="part.id">{{ part.name }}</option>
+        </select>
+      </UiRow>
       <PanelGroupInspector v-if="panelGroup" :key="panelGroup.id" :node="panelGroup" />
       <template v-else-if="nodes.length">
         <NodeProperties v-if="shell.nodeTab === 'properties'" :nodes="nodes" />

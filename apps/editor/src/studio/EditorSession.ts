@@ -85,6 +85,7 @@ export class EditorSession {
     warnings: [] as string[],
     mode: 'edit' as 'edit' | 'preview',
     tool: 'translate' as EditorTool,
+    selectedPart: '',
     drawingPoints: 0,
     drawingError: '',
     distance: 0,
@@ -401,6 +402,7 @@ export class EditorSession {
   // ================================================================ 选择
 
   select(ids: readonly string[], mode: 'replace' | 'toggle' | 'add' = 'replace'): void {
+    this.ui.selectedPart = ''
     let next: string[]
     if (mode === 'replace') next = [...new Set(ids)]
     else if (mode === 'add') next = [...new Set([...this.selection.value, ...ids])]
@@ -417,6 +419,22 @@ export class EditorSession {
     this.refreshSelectionVisuals()
   }
 
+  selectPart(nodeId: string, partId: string): void {
+    this.select([nodeId])
+    if (this.sync.partObject(nodeId, partId)) this.ui.selectedPart = partId
+    this.refreshSelectionVisuals()
+  }
+
+  setPartVisible(visible: boolean): void {
+    const [id] = this.selection.value
+    const partId = this.ui.selectedPart
+    if (!partId || !id) return
+    this.edit('部件显隐', draft => {
+      const node = draft.nodes.find(n => n.id === id)
+      if (node?.kind === 'model') ((node.model.overrides ??= {})[partId] ??= {}).visible = visible
+    })
+  }
+
   selectAll(): void {
     this.select(this.doc.value.nodes.filter(node => node.parentId === null && !node.locked).map(node => node.id))
   }
@@ -427,12 +445,14 @@ export class EditorSession {
 
   refreshSelectionVisuals(): void {
     if (this.disposed || this.ui.mode !== 'edit') return
-    const objects = this.selection.value.flatMap(id => this.sync.objectFor(id) ?? [])
+    const objects = this.selection.value.flatMap(
+      id => this.sync.partObject(id, this.ui.selectedPart) ?? this.sync.objectFor(id) ?? [],
+    )
     this.engine.setOutlined('selection', objects)
     this.panelLayer.setSelected(this.selection.value)
     const ids = topmost(this.doc.value, this.selection.value)
     // 选择工具和放置面板时不显示手柄：手柄会挡住点击。
-    const hideGizmo = this.ui.tool === 'select' || this.drawingActive || !!this.ui.placing
+    const hideGizmo = !!this.ui.selectedPart || this.ui.tool === 'select' || this.drawingActive || !!this.ui.placing
     this.gizmoIds = hideGizmo ? [] : ids.filter(id => !isLockedOrHidden(this.doc.value, id).locked)
     this.gizmo.attach(this.gizmoIds.flatMap(id => this.sync.objectFor(id) ?? []))
     this.gizmo.setVisible(this.gizmoIds.length > 0)
@@ -562,6 +582,8 @@ export class EditorSession {
           const view = this.doc.value.bookmarks.find(item => item.id === id)?.view
           return view ? this.engine.flyTo(view) : Promise.resolve(false)
         },
+        playAnimation: (target, clip, mode) => this.sync.animatorFor(targetNodeId(target))?.play(clip, mode),
+        stopAnimation: (target, clip) => this.sync.animatorFor(targetNodeId(target))?.stop(clip),
         deviceId: target => this.twin.getBindingByTarget(target)?.device.id ?? null,
         emit: event => {
           this.ui.previewEventName = event.eventName
@@ -574,6 +596,7 @@ export class EditorSession {
 
   exitPreview(): void {
     if (!this.previewInteractions) return
+    this.sync.resetAnimations()
     this.previewInteractions.dispose()
     this.previewInteractions = null
     this.ui.previewEventName = ''

@@ -43,7 +43,16 @@ export type ModelMaterial = z.infer<typeof ModelMaterialSchema>
 export const ModelNodeSchemaV2 = z.object({
   ...nodeBase,
   kind: z.literal('model'),
-  model: z.object({ assetId: z.string(), material: ModelMaterialSchema.optional() }),
+  model: z.object({
+    assetId: z.string(),
+    material: ModelMaterialSchema.optional(),
+    overrides: z
+      .record(z.string(), z.object({ visible: z.boolean().optional(), material: ModelMaterialSchema.optional() }))
+      .optional(),
+    animation: z
+      .object({ clip: z.string().nullable(), loop: z.boolean(), speed: z.number().min(0).max(10) })
+      .optional(),
+  }),
 })
 
 export const GroupNodeSchemaV2 = z.object({ ...nodeBase, kind: z.literal('group') })

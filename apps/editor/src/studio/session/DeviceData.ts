@@ -50,12 +50,15 @@ const sourceNames: Record<ActiveDataSourceConfig['type'], string> = {
 }
 
 /** 节点的设备绑定写在哪：关联了对象的面板写在对象上，其他都是节点自己。 */
-function targetOf(document: SceneDocumentV2, nodeId: string): TwinBindingTarget | null {
+type DeviceTarget = string | Extract<TwinBindingTarget, { type: 'asset-node' }>
+
+function targetOf(document: SceneDocumentV2, nodeId: DeviceTarget): TwinBindingTarget | null {
+  if (typeof nodeId !== 'string') return nodeId
   const node = nodeById(document, nodeId)
   return node ? targetForNode(dataOwnerOf(document, node)) : null
 }
 
-export function bindingOf(document: SceneDocumentV2, nodeId: string): TwinBinding | undefined {
+export function bindingOf(document: SceneDocumentV2, nodeId: DeviceTarget): TwinBinding | undefined {
   const target = targetOf(document, nodeId)
   if (!target) return undefined
   const key = twinBindingTargetKey(target)
@@ -76,7 +79,7 @@ function moveStaticValues(draft: SceneDocumentV2, from: string, to: string): voi
 /** 写节点的设备绑定，没有就新建。写给 Immer 草稿用。 */
 export function writeBinding(
   draft: SceneDocumentV2,
-  nodeId: string,
+  nodeId: DeviceTarget,
   device: TwinDevice,
   variables: TwinVariableDefinition[],
 ): void {
@@ -133,15 +136,15 @@ export class DeviceData {
     })
   }
 
-  bindingFor(nodeId: string): TwinBinding | undefined {
+  bindingFor(nodeId: DeviceTarget): TwinBinding | undefined {
     return bindingOf(this.session.doc.value, nodeId)
   }
 
-  setBinding(nodeId: string, update: Omit<TwinBinding, 'id' | 'target'>): void {
+  setBinding(nodeId: DeviceTarget, update: Omit<TwinBinding, 'id' | 'target'>): void {
     this.session.edit('设备绑定', draft => writeBinding(draft, nodeId, update.device, update.variables))
   }
 
-  removeBinding(nodeId: string): void {
+  removeBinding(nodeId: DeviceTarget): void {
     const binding = this.bindingFor(nodeId)
     if (!binding) return
     this.session.edit('解除绑定', draft => {

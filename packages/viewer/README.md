@@ -1,4 +1,4 @@
-# @twin-studio/viewer 0.13.0
+# @twin-studio/viewer 0.14.0
 
 Vue 3 项目运行组件。支持 Node 20.16+ 和 pnpm 10.20.0；加载编辑器保存的场景 JSON，按资源 ID 取模型文件，恢复模型、设备绑定、实时数据、镜头和信息面板。
 
@@ -209,3 +209,7 @@ pnpm --filter @twin-studio/viewer build
 ```bash
 pnpm --filter @twin-studio/viewer pack
 ```
+
+### 模型动画与部件
+
+保存的模型交互在 Viewer 中自动执行。宿主也可通过组件 ref 调用 `playAnimation(nodeId, 'Explode', 'toggle')`，再次调用会倒放复位。模式还支持 `once` 和 `loop`。调用 `stopAnimation(nodeId, clip?)` 停止交互动画。这里的 nodeId 是场景实例 ID，同一 GLB 的多个实例独立播放。部件的数据目标为 `{ type: 'asset-node', instanceId, assetNodeId }`，可传给 `getObjectData`、`selectTarget` 和 `focusTarget`。

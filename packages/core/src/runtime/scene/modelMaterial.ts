@@ -49,7 +49,7 @@ function applyModelMaterial(target: Material, source: Material, look: ModelMater
 /** One GLB instance. Original materials and textures belong to the shared model loader. */
 export class ModelMaterials {
   private readonly originals = new Map<Mesh, Material | Material[]>()
-  private readonly copies = new Map<Material, Material>()
+  private readonly copies = new Map<string, Material>()
 
   constructor(root: Object3D) {
     root.traverse(node => {
@@ -57,8 +57,14 @@ export class ModelMaterials {
     })
   }
 
-  baseLook() {
-    const materials = [...this.originals.values()].flat() as Array<Material & Look>
+  baseLook(part?: Object3D) {
+    const originals: Array<Material | Material[]> = []
+    if (part)
+      part.traverse(obj => {
+        const source = obj instanceof Mesh && this.originals.get(obj)
+        if (source) originals.push(source)
+      })
+    const materials = (part ? originals : [...this.originals.values()]).flat() as Array<Material & Look>
     const first = materials[0]
     return {
       color: '#' + (first?.color?.getHexString() ?? 'ffffff'),
@@ -69,28 +75,47 @@ export class ModelMaterials {
     }
   }
 
-  apply(look?: ModelMaterial): void {
-    if (!look || !Object.keys(look).length) {
-      for (const [mesh, original] of this.originals) mesh.material = original
-      this.dispose()
-      return
-    }
-    // Reassign the instance material even when a temporary highlight currently covers it.
-    const updated = new Set<Material>()
-    const copyOf = (source: Material) => {
-      let copy = this.copies.get(source)
-      if (!copy) {
-        copy = source.clone()
-        this.copies.set(source, copy)
+  apply(look?: ModelMaterial, overrides?: Record<string, { material?: ModelMaterial }>): void {
+    const updated = new Set<string>()
+    for (const [mesh, original] of this.originals) {
+      let effective = look
+      const keys: string[] = []
+      if (overrides) {
+        const layers: ModelMaterial[] = []
+        for (let node: Object3D | null = mesh; node && !node.userData.sceneNodeId; node = node.parent) {
+          const id = node.userData.assetNodeId
+          const layer = overrides[id]?.material
+          if (layer) {
+            keys.push(id)
+            layers.unshift(layer)
+          }
+        }
+        if (layers.length) effective = Object.assign({}, look, ...layers)
       }
-      if (!updated.has(source)) {
-        applyModelMaterial(copy, source, look)
-        updated.add(source)
+      if (!effective || !Object.keys(effective).length) {
+        mesh.material = original
+        continue
       }
-      return copy
-    }
-    for (const [mesh, original] of this.originals)
+      const copyOf = (source: Material) => {
+        const key = JSON.stringify([source.uuid, ...keys])
+        let copy = this.copies.get(key)
+        if (!copy) {
+          copy = source.clone()
+          this.copies.set(key, copy)
+        }
+        if (!updated.has(key)) {
+          applyModelMaterial(copy, source, effective!)
+          updated.add(key)
+        }
+        return copy
+      }
       mesh.material = Array.isArray(original) ? original.map(copyOf) : copyOf(original)
+    }
+    for (const [key, copy] of this.copies)
+      if (!updated.has(key)) {
+        copy.dispose()
+        this.copies.delete(key)
+      }
   }
 
   dispose(): void {

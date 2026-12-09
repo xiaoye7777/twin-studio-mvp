@@ -32,6 +32,7 @@ import { useShell } from '@/studio/shell'
 const session = useSession()
 const shell = useShell()
 const query = ref('')
+const expandedModels = reactive(new Set<string>())
 const collapsed = reactive(new Set<string>())
 const drag = reactive({ ids: [] as string[], over: '' as string, zone: '' as '' | 'before' | 'into' | 'after' })
 const menu = useContextMenu()
@@ -67,6 +68,7 @@ const bound = computed(() => {
 
 const rows = computed<NodeRow[]>(() => {
   const doc = session.doc.value
+  void session.ui.syncRevision
   const byParent = new Map<string | null, SceneNodeV2[]>()
   for (const node of doc.nodes) {
     const list = byParent.get(node.parentId) ?? []
@@ -81,8 +83,15 @@ const rows = computed<NodeRow[]>(() => {
     for (const node of byParent.get(parentId) ?? []) {
       if (term && !matches(node)) continue
       const children = byParent.get(node.id) ?? []
-      const open = !collapsed.has(node.id)
-      result.push({ key: node.id, node, depth, hasChildren: children.length > 0, open, hiddenByParent })
+      const open = node.kind === 'model' ? expandedModels.has(node.id) : !collapsed.has(node.id)
+      result.push({
+        key: node.id,
+        node,
+        depth,
+        hasChildren: children.length > 0 || (node.kind === 'model' && session.sync.hasParts(node.id)),
+        open,
+        hiddenByParent,
+      })
       if (children.length && (term || open)) walk(node.id, depth + 1, hiddenByParent || !node.visible)
     }
   }
@@ -91,6 +100,11 @@ const rows = computed<NodeRow[]>(() => {
 })
 
 const selected = computed(() => new Set(session.selection.value))
+
+function choosePart(nodeId: string, partId: string): void {
+  session.selectPart(nodeId, partId)
+  if (shell.nodeTab !== 'data') shell.nodeTab = 'properties'
+}
 
 function click(event: MouseEvent, row: NodeRow): void {
   if (event.shiftKey && session.selection.value.length) {
@@ -265,78 +279,100 @@ const menuSections = computed<MenuSections>(() => {
       @drop="onDropRoot"
       @click.self="session.clearSelection()"
     >
-      <div
-        v-for="row in rows"
-        :key="row.key"
-        class="tree__row"
-        :class="{
-          'is-selected': selected.has(row.node.id),
-          'is-hovered': session.hovered.value === row.node.id,
-          'is-hidden': !row.node.visible || row.hiddenByParent,
-          'is-drop-into': drag.over === row.node.id && drag.zone === 'into',
-          'is-drop-before': drag.over === row.node.id && drag.zone === 'before',
-          'is-drop-after': drag.over === row.node.id && drag.zone === 'after',
-        }"
-        :style="{ paddingLeft: `${8 + row.depth * 14}px` }"
-        :data-testid="`tree-row-${row.node.name}`"
-        :data-node-id="row.node.id"
-        draggable="true"
-        @click="click($event, row)"
-        @dblclick="startRename(row.node)"
-        @contextmenu.stop="openMenu($event, row)"
-        @mouseenter="session.pointer.setHovered(row.node.id)"
-        @mouseleave="session.pointer.setHovered(null)"
-        @dragstart="onDragStart($event, row)"
-        @dragover="onDragOver($event, row)"
-        @dragleave="drag.over === row.node.id && (drag.over = '')"
-        @drop.stop="onDrop($event, row)"
-        @dragend="resetDrag"
-      >
-        <button
-          class="tree__chevron"
-          :class="{ 'is-open': row.open, 'is-empty': !row.hasChildren }"
-          tabindex="-1"
-          @click.stop="toggleCollapse(row.node.id)"
+      <template v-for="row in rows" :key="row.key">
+        <div
+          class="tree__row"
+          :class="{
+            'is-selected': selected.has(row.node.id),
+            'is-hovered': session.hovered.value === row.node.id,
+            'is-hidden': !row.node.visible || row.hiddenByParent,
+            'is-drop-into': drag.over === row.node.id && drag.zone === 'into',
+            'is-drop-before': drag.over === row.node.id && drag.zone === 'before',
+            'is-drop-after': drag.over === row.node.id && drag.zone === 'after',
+          }"
+          :style="{ paddingLeft: `${8 + row.depth * 14}px` }"
+          :data-testid="`tree-row-${row.node.name}`"
+          :data-node-id="row.node.id"
+          draggable="true"
+          @click="click($event, row)"
+          @dblclick="startRename(row.node)"
+          @contextmenu.stop="openMenu($event, row)"
+          @mouseenter="session.pointer.setHovered(row.node.id)"
+          @mouseleave="session.pointer.setHovered(null)"
+          @dragstart="onDragStart($event, row)"
+          @dragover="onDragOver($event, row)"
+          @dragleave="drag.over === row.node.id && (drag.over = '')"
+          @drop.stop="onDrop($event, row)"
+          @dragend="resetDrag"
         >
-          <ChevronRight :size="12" />
-        </button>
-        <component
-          :is="row.node.kind === 'group' && row.open && row.hasChildren ? FolderOpen : icons[row.node.kind]"
-          class="tree__icon"
-          :class="`is-${row.node.kind}`"
-          :size="14"
-        />
-        <input
-          v-if="shell.renaming === row.node.id"
-          ref="renameInput"
-          v-model="renameText"
-          class="tree__rename"
-          @click.stop
-          @blur="finishRename(row.node)"
-          @keydown.enter.prevent="finishRename(row.node)"
-          @keydown.esc.prevent="shell.renaming = null"
-        />
-        <span v-else class="tree__name">{{ row.node.name }}</span>
-        <span class="tree__badges">
-          <Radio v-if="bound.has(row.node.id)" class="tree__badge is-data" :size="12" title="已绑定设备" />
-        </span>
-        <button
-          class="tree__toggle"
-          :class="{ 'is-on': row.node.locked }"
-          :title="row.node.locked ? '解锁' : '锁定'"
-          @click.stop="session.nodes.setLocked([row.node.id], !row.node.locked)"
-        >
-          <Lock v-if="row.node.locked" :size="12" /><Unlock v-else :size="12" />
-        </button>
-        <button
-          class="tree__toggle"
-          :class="{ 'is-on': !row.node.visible }"
-          :title="row.node.visible ? '隐藏' : '显示'"
-          @click.stop="session.nodes.setVisible([row.node.id], !row.node.visible)"
-        >
-          <EyeOff v-if="!row.node.visible" :size="12" /><Eye v-else :size="12" />
-        </button>
-      </div>
+          <button
+            class="tree__chevron"
+            :class="{ 'is-open': row.open, 'is-empty': !row.hasChildren }"
+            tabindex="-1"
+            @click.stop="
+              row.node.kind === 'model'
+                ? row.open
+                  ? expandedModels.delete(row.node.id)
+                  : expandedModels.add(row.node.id)
+                : toggleCollapse(row.node.id)
+            "
+          >
+            <ChevronRight :size="12" />
+          </button>
+          <component
+            :is="row.node.kind === 'group' && row.open && row.hasChildren ? FolderOpen : icons[row.node.kind]"
+            class="tree__icon"
+            :class="`is-${row.node.kind}`"
+            :size="14"
+          />
+          <input
+            v-if="shell.renaming === row.node.id"
+            ref="renameInput"
+            v-model="renameText"
+            class="tree__rename"
+            @click.stop
+            @blur="finishRename(row.node)"
+            @keydown.enter.prevent="finishRename(row.node)"
+            @keydown.esc.prevent="shell.renaming = null"
+          />
+          <span v-else class="tree__name">{{ row.node.name }}</span>
+          <span class="tree__badges">
+            <Radio v-if="bound.has(row.node.id)" class="tree__badge is-data" :size="12" title="已绑定设备" />
+          </span>
+          <button
+            class="tree__toggle"
+            :class="{ 'is-on': row.node.locked }"
+            :title="row.node.locked ? '解锁' : '锁定'"
+            @click.stop="session.nodes.setLocked([row.node.id], !row.node.locked)"
+          >
+            <Lock v-if="row.node.locked" :size="12" /><Unlock v-else :size="12" />
+          </button>
+          <button
+            class="tree__toggle"
+            :class="{ 'is-on': !row.node.visible }"
+            :title="row.node.visible ? '隐藏' : '显示'"
+            @click.stop="session.nodes.setVisible([row.node.id], !row.node.visible)"
+          >
+            <EyeOff v-if="!row.node.visible" :size="12" /><Eye v-else :size="12" />
+          </button>
+        </div>
+        <template v-if="row.node.kind === 'model' && row.open">
+          <button
+            v-for="part in session.sync.partsOf(row.node.id)"
+            :key="part.id"
+            type="button"
+            class="tree__row tree__part"
+            :class="{
+              'is-selected': selected.has(row.node.id) && session.ui.selectedPart === part.id,
+              'is-hidden': row.node.model.overrides?.[part.id]?.visible === false,
+            }"
+            :style="{ paddingLeft: 22 + (row.depth + part.depth) * 14 + 'px' }"
+            @click="choosePart(row.node.id, part.id)"
+          >
+            <Box :size="12" /><span class="tree__name">{{ part.name }}</span>
+          </button>
+        </template>
+      </template>
       <div v-if="!rows.length" class="s-empty">
         <Shapes :size="22" />
         <span>{{ query ? '没有匹配的对象' : '场景还是空的' }}</span>
@@ -357,6 +393,13 @@ const menuSections = computed<MenuSections>(() => {
   min-height: 0;
   flex: 1;
   flex-direction: column;
+}
+.tree__part {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  text-align: left;
 }
 .tree__bar {
   display: flex;

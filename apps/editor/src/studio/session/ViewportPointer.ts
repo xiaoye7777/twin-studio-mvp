@@ -7,6 +7,7 @@ import type { EditorSession } from '../EditorSession'
  */
 export class ViewportPointer {
   private pressed: { x: number; y: number; button: number } | null = null
+  private partPick: string | null = null
   private drawingClick = false
   private hoverX = 0
   private hoverY = 0
@@ -38,6 +39,7 @@ export class ViewportPointer {
   }
 
   private readonly onPointerDown = (event: PointerEvent): void => {
+    this.partPick = null
     this.drawingClick = false
     this.pressed = { x: event.clientX, y: event.clientY, button: event.button }
   }
@@ -62,6 +64,7 @@ export class ViewportPointer {
       if (!additive) this.session.clearSelection()
       return
     }
+    if (!additive && this.session.node(id)?.kind === 'model') this.partPick = id
     this.session.select([id], additive ? 'toggle' : 'replace')
   }
 
@@ -84,6 +87,14 @@ export class ViewportPointer {
   }
 
   private readonly onDrawingClick = (event: MouseEvent): void => {
+    if (event.detail === 2 && this.partPick && this.editing && !this.session.drawingActive) {
+      const id = this.partPick
+      const hit = this.session.engine.pick(event.clientX, event.clientY)
+      for (let obj = hit?.object; obj; obj = obj.parent ?? undefined) {
+        const partId = obj.userData.assetNodeId
+        if (this.session.sync.partObject(id, partId) === obj) return this.session.selectPart(id, partId)
+      }
+    }
     if (!this.drawingClick || !this.editing || !this.session.drawingActive) return
     this.drawingClick = false
     // The browser counts clicks using the user's double-click settings, including small pointer movements.

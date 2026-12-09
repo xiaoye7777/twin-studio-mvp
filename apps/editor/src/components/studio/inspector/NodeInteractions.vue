@@ -2,6 +2,9 @@
 import { MousePointerClick, Plus, Trash2 } from 'lucide-vue-next'
 import { computed } from 'vue'
 import {
+  animationPlayModeLabels,
+  animationPlayModes,
+  type AnimationPlayMode,
   interactionActionLabels,
   interactionActionTypes,
   interactionTriggerLabels,
@@ -16,6 +19,7 @@ import {
 import UiSection from '@/components/ui/UiSection.vue'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
 import UiText from '@/components/ui/UiText.vue'
+import { applyCabinetPreset } from '@/studio/cabinetPreset'
 import { useSession } from '@/studio/context'
 
 const props = defineProps<{ nodes: SceneNodeV2[] }>()
@@ -26,7 +30,25 @@ const items = computed(() =>
 )
 const doc = computed(() => session.doc.value)
 /** Actions that act on an object and so may point at another one. */
-const targetable = new Set(['select', 'focus', 'show', 'hide', 'toggle', 'highlight'])
+const targetable = new Set([
+  'select',
+  'focus',
+  'show',
+  'hide',
+  'toggle',
+  'highlight',
+  'play-animation',
+  'stop-animation',
+])
+
+function clipsOf(nodeId: string): string[] {
+  void session.ui.syncRevision
+  return session.sync.clipsOf(nodeId)
+}
+function defaultClip(nodeId: string): string {
+  const clips = clipsOf(nodeId)
+  return clips[1] ?? clips[0] ?? 'none'
+}
 
 function addInteraction(source: SceneNodeV2): void {
   session.edit('添加交互', draft => {
@@ -67,7 +89,9 @@ function setAction(item: SceneInteraction, type: InteractionAction['type']): voi
       ? { type, eventName: 'device-click' }
       : type === 'fly-to-bookmark'
         ? { type, bookmarkId: doc.value.bookmarks[0]?.id ?? 'none' }
-        : { type }
+        : type === 'play-animation'
+          ? { type, clip: defaultClip(actionTargetId(item)), mode: 'toggle' }
+          : { type }
   updateInteraction(item.id, target => {
     target.action = action
     if (type === 'highlight') target.trigger = 'hover-enter'
@@ -79,6 +103,8 @@ function setTarget(item: SceneInteraction, nodeId: string): void {
   updateInteraction(item.id, target => {
     if (!targetNode || nodeId === node.value?.id) delete target.action.target
     else target.action.target = targetForNode(targetNode)
+    if (target.action.type === 'play-animation') target.action.clip = defaultClip(nodeId)
+    if (target.action.type === 'stop-animation') delete target.action.clip
   })
 }
 
@@ -92,6 +118,13 @@ function actionTargetId(item: SceneInteraction): string {
   <div v-if="node" data-testid="node-interactions">
     <UiSection title="交互" :count="items.length">
       <template #actions>
+        <button
+          v-if="clipsOf(node.id).includes('Doors_Open') && clipsOf(node.id).includes('Explode')"
+          class="s-btn s-btn--sm"
+          @click="session.edit('应用储能柜预设', draft => applyCabinetPreset(draft, node!.id))"
+        >
+          应用储能柜预设
+        </button>
         <button class="s-btn s-btn--sm" data-testid="add-interaction" @click="addInteraction(node)">
           <Plus :size="12" />添加
         </button>
@@ -175,6 +208,48 @@ function actionTargetId(item: SceneInteraction): string {
             </option>
           </select>
         </div>
+        <template v-else-if="item.action.type === 'play-animation'">
+          <div class="ix__param">
+            <span>片段</span>
+            <select
+              class="s-select"
+              :value="item.action.clip"
+              data-testid="interaction-clip"
+              @change="
+                updateInteraction(
+                  item.id,
+                  t =>
+                    t.action.type === 'play-animation' && (t.action.clip = ($event.target as HTMLSelectElement).value),
+                )
+              "
+            >
+              <option v-if="!clipsOf(actionTargetId(item)).length" :value="item.action.clip">
+                （这个对象没有动画片段）
+              </option>
+              <option v-for="clip in clipsOf(actionTargetId(item))" :key="clip" :value="clip">{{ clip }}</option>
+            </select>
+          </div>
+          <div class="ix__param">
+            <span>方式</span>
+            <select
+              class="s-select"
+              :value="item.action.mode"
+              data-testid="interaction-mode"
+              @change="
+                updateInteraction(
+                  item.id,
+                  t =>
+                    t.action.type === 'play-animation' &&
+                    (t.action.mode = ($event.target as HTMLSelectElement).value as AnimationPlayMode),
+                )
+              "
+            >
+              <option v-for="mode in animationPlayModes" :key="mode" :value="mode">
+                {{ animationPlayModeLabels[mode] }}
+              </option>
+            </select>
+          </div>
+        </template>
         <div v-if="targetable.has(item.action.type)" class="ix__param">
           <span>作用于</span>
           <select

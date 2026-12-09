@@ -15,9 +15,14 @@ const props = defineProps<{ nodes: SceneNodeV2[] }>()
 const session = useSession()
 const shell = useShell()
 const node = computed(() => (props.nodes.length === 1 ? props.nodes[0]! : null))
+const target = computed(() =>
+  session.ui.selectedPart && node.value
+    ? { type: 'asset-node' as const, instanceId: node.value.id, assetNodeId: session.ui.selectedPart }
+    : (node.value?.id ?? ''),
+)
 const binding = computed(() => {
   void session.doc.value
-  return node.value ? session.devices.bindingFor(node.value.id) : undefined
+  return node.value ? session.devices.bindingFor(target.value) : undefined
 })
 const devices = session.devices
 /** 现在有值的变量数。 */
@@ -51,8 +56,12 @@ function bind(): void {
   const used = new Set(session.doc.value.bindings.map(item => item.device.id))
   let index = 1
   while (used.has(deviceIdFor(template.prefix, index))) index++
-  session.devices.setBinding(n.id, {
-    device: { id: deviceIdFor(template.prefix, index), name: n.name, type: template.type },
+  session.devices.setBinding(target.value, {
+    device: {
+      id: deviceIdFor(template.prefix, index),
+      name: session.sync.partObject(n.id, session.ui.selectedPart)?.name || n.name,
+      type: template.type,
+    },
     variables: deviceVariables(template),
   })
 }
@@ -63,7 +72,10 @@ function updateDevice(field: 'id' | 'name' | 'type', value: string): void {
   if (!n || !current) return
   const trimmed = value.trim()
   if (field === 'id' && !trimmed) return
-  session.devices.setBinding(n.id, { device: { ...current.device, [field]: trimmed }, variables: current.variables })
+  session.devices.setBinding(target.value, {
+    device: { ...current.device, [field]: trimmed },
+    variables: current.variables,
+  })
 }
 
 function updateVariable(index: number, patch: Partial<TwinVariableDefinition>): void {
@@ -71,7 +83,7 @@ function updateVariable(index: number, patch: Partial<TwinVariableDefinition>): 
   const current = binding.value
   if (!n || !current) return
   const variables = current.variables.map((variable, at) => (at === index ? { ...variable, ...patch } : variable))
-  session.devices.setBinding(n.id, { device: current.device, variables })
+  session.devices.setBinding(target.value, { device: current.device, variables })
 }
 
 function addVariable(): void {
@@ -79,7 +91,7 @@ function addVariable(): void {
   const current = binding.value
   if (!n || !current) return
   const key = `value${current.variables.length + 1}`
-  session.devices.setBinding(n.id, {
+  session.devices.setBinding(target.value, {
     device: current.device,
     variables: [...current.variables, { id: newId('variable'), key, name: '新变量', dataType: 'number' }],
   })
@@ -89,7 +101,7 @@ function removeVariable(index: number): void {
   const n = node.value
   const current = binding.value
   if (!n || !current) return
-  session.devices.setBinding(n.id, {
+  session.devices.setBinding(target.value, {
     device: current.device,
     variables: current.variables.filter((_, at) => at !== index),
   })
@@ -148,7 +160,7 @@ function removeVariable(index: number): void {
     <template v-else-if="node && binding">
       <UiSection title="设备">
         <template #actions>
-          <button class="s-icon-btn" title="解除绑定" @click="session.devices.removeBinding(node.id)">
+          <button class="s-icon-btn" title="解除绑定" @click="session.devices.removeBinding(target)">
             <Unlink :size="13" />
           </button>
         </template>

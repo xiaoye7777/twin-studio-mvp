@@ -29,7 +29,7 @@ function fixture() {
 }
 
 describe('object interactions', () => {
-  it('round trips all four triggers and the nine supported actions', () => {
+  it('round trips all four triggers and all supported actions', () => {
     const doc = fixture()
     doc.interactions = interactionActionTypes.map((type, i): SceneInteraction => ({
       ...doc.interactions![0]!,
@@ -40,22 +40,24 @@ describe('object interactions', () => {
           ? { type, eventName: 'open-box', metadata: { box: 1 } }
           : type === 'fly-to-bookmark'
             ? { type, bookmarkId: 'main' }
-            : { type },
+            : type === 'play-animation'
+              ? { type, clip: 'Explode', mode: 'toggle' }
+              : { type },
     }))
-    expect(doc.interactions).toHaveLength(9)
+    expect(doc.interactions).toHaveLength(11)
     expect(new Set(doc.interactions.map(r => r.trigger)).size).toBe(4)
     expect(loadSceneDocument(doc).document.interactions).toEqual(doc.interactions)
   })
-  it('loads older scenes and skips only unsupported tour and animation actions', () => {
+  it('loads older scenes and skips only unsupported tour actions', () => {
     const doc = fixture()
     const { interactions, ...old } = doc
     expect(loadSceneDocument(old).document.interactions).toBeUndefined()
-    const extra = ['play-tour', 'stop-tour', 'play-animation', 'stop-animation'].map(type => ({
+    const extra = ['play-tour', 'stop-tour'].map(type => ({
       ...interactions![0],
-      action: { type },
+      action: type === 'play-animation' ? { type, clip: 'Explode', mode: 'toggle' } : { type },
     }))
     const loaded = loadSceneDocument({ ...doc, interactions: [...extra, ...interactions!] })
-    expect(loaded.dropped).toHaveLength(4)
+    expect(loaded.dropped).toHaveLength(2)
     expect(loaded.document.interactions).toEqual(interactions)
   })
   it('remaps source and target together when copied, and removes only rules referencing a deleted node', () => {

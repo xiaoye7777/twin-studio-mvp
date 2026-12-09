@@ -1,3 +1,4 @@
+import { applyCabinetPreset, isCabinetFile } from '../cabinetPreset'
 import { Box3, Matrix4, Vector3 } from 'three'
 import {
   canParent,
@@ -48,7 +49,7 @@ export class NodeEditing {
   }
 
   /** 把模型放到世界坐标 at；没给就放在相机看着的地面上。 */
-  addModel(assetId: string, name: string, at?: Vector3 | null, scale = 1): string {
+  addModel(assetId: string, name: string, at?: Vector3 | null, scale = 1, filename?: string): string {
     const id = newId('instance')
     const place = at?.clone() ?? this.session.engine.rig.controls.getTarget(new Vector3()).setY(0)
     const parentId = this.insertionParent()
@@ -66,6 +67,7 @@ export class NodeEditing {
         model: { assetId },
       }
       draft.nodes.push(node)
+      if (isCabinetFile(filename)) applyCabinetPreset(draft, id)
     })
     this.session.select([id])
     return id

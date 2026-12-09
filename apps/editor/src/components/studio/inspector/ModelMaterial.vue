@@ -11,18 +11,34 @@ import { useSession } from '@/studio/context'
 
 const props = defineProps<{ node: Extract<SceneNodeV2, { kind: 'model' }> }>()
 const session = useSession()
-const look = computed<ModelMaterial>(() => props.node.model.material ?? {})
+const look = computed<ModelMaterial>(
+  () =>
+    (session.ui.selectedPart
+      ? props.node.model.overrides?.[session.ui.selectedPart]?.material
+      : props.node.model.material) ?? {},
+)
 const base = computed(() => {
   void session.ui.syncRevision
-  return (
-    session.sync.modelBaseLook(props.node.id) ?? {
-      color: '#ffffff',
-      texture: false,
-      roughness: 1,
-      metalness: 0,
-      emissive: '#000000',
+  const source = session.sync.modelBaseLook(props.node.id, session.ui.selectedPart)
+  const inherited: ModelMaterial = { opacity: 1, emissiveIntensity: 1, ...source }
+  if (session.ui.selectedPart) {
+    const layers = []
+    let parent = session.sync.partObject(props.node.id, session.ui.selectedPart)?.parent
+    while (parent && !parent.userData.sceneNodeId) {
+      const material = props.node.model.overrides?.[parent.userData.assetNodeId]?.material
+      if (material) layers.unshift(material)
+      parent = parent.parent
     }
-  )
+    Object.assign(inherited, props.node.model.material, ...layers)
+  }
+  return {
+    color: '#ffffff',
+    metalness: 0,
+    roughness: 1,
+    emissive: '#000000',
+    ...inherited,
+    hasTexture: source?.texture ?? false,
+  }
 })
 const edited = computed(() => Object.keys(look.value).length > 0)
 
@@ -46,20 +62,25 @@ function save(look: ModelMaterial | undefined, label: string, key?: string): voi
     label,
     draft => {
       const node = draft.nodes.find(n => n.id === props.node.id)
-      if (node?.kind === 'model') node.model.material = look
+      if (node?.kind !== 'model') return
+      if (session.ui.selectedPart) {
+        const part = ((node.model.overrides ??= {})[session.ui.selectedPart] ??= {})
+        if (look) part.material = look
+        else delete part.material
+      } else node.model.material = look
     },
-    { coalesceKey: key && `material:${props.node.id}:${key}` },
+    { coalesceKey: key && `material:${props.node.id}:${session.ui.selectedPart}:${key}` },
   )
 }
 function set(patch: ModelMaterial, key?: string): void {
   const next = { ...look.value, ...patch }
   for (const field of Object.keys(next) as Array<keyof ModelMaterial>) if (next[field] === undefined) delete next[field]
-  save(Object.keys(next).length ? next : undefined, '修改整体材质', key)
+  save(Object.keys(next).length ? next : undefined, session.ui.selectedPart ? '修改部件材质' : '修改整体材质', key)
 }
 </script>
 
 <template>
-  <UiSection title="整体材质" data-testid="part-material">
+  <UiSection :title="session.ui.selectedPart ? '部件材质' : '整体材质'" data-testid="part-material">
     <template #actions>
       <button
         v-if="edited"
@@ -96,21 +117,21 @@ function set(patch: ModelMaterial, key?: string): void {
         </button>
       </div>
     </UiRow>
-    <UiRow v-if="base.texture" label="贴图" hint="关闭后颜色不再与贴图相乘">
+    <UiRow v-if="base.hasTexture" label="贴图" hint="关闭后颜色不再与贴图相乘">
       <UiSwitch
-        :model-value="look.texture !== false"
-        @update:model-value="set({ texture: $event ? undefined : false })"
+        :model-value="(look.texture ?? base.texture) !== false"
+        @update:model-value="set({ texture: $event === (base.texture !== false) ? undefined : $event })"
       />
     </UiRow>
     <UiRow label="不透明度">
       <UiSlider
-        :model-value="look.opacity ?? 1"
+        :model-value="look.opacity ?? base.opacity ?? 1"
         :min="0"
         :max="1"
         :step="0.01"
         :precision="2"
         data-testid="material-opacity"
-        @update="set({ opacity: $event >= 1 ? undefined : $event }, 'opacity')"
+        @update="set({ opacity: $event === (base.opacity ?? 1) ? undefined : $event }, 'opacity')"
         @commit="session.commit()"
       />
     </UiRow>

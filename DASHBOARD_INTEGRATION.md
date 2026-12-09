@@ -1,6 +1,6 @@
 # 数据大屏接入 Twin Studio 3D 场景
 
-给在**数据大屏仓库**工作的 GLM 5.4。本文对应 `@twin-studio/viewer@0.13.0`、Vue 3 和 v2 场景文档。交付目标是让用户能在大屏看到已保存的场景、点击箱子查看数据、从设备列表聚焦箱子，以及选择镜头切换视角。
+给在**数据大屏仓库**工作的 GLM 5.4。本文对应 `@twin-studio/viewer@0.14.0`、Vue 3 和 v2 场景文档。交付目标是让用户能在大屏看到已保存的场景、点击箱子查看数据、从设备列表聚焦箱子，以及选择镜头切换视角。
 
 **最小接入只有一行：** `<TwinSceneViewer :scene="sceneDocument" />`。大屏负责选择项目、读取场景和展示业务界面。Viewer 负责模型 ID 去重、批量取下载地址、从对象存储下载文件、渲染场景，以及运行场景里保存的数据源与交互规则。
 
@@ -16,10 +16,10 @@ mkdir -p release
 (cd packages/viewer && npm pack --pack-destination ../../release)
 ```
 
-- 将 `release/twin-studio-viewer-0.13.0.tgz` 交给大屏同事。以下命令在**大屏前端项目**执行，假设收到的包已放入项目的 `vendor/`。使用项目现有的 Vue 3.5（兼容范围 `^3.5.0`），Three.js 版本为 `0.184.0`。团队或 CI 通过同一份包或内网制品库安装。
+- 将 `release/twin-studio-viewer-0.14.0.tgz` 交给大屏同事。以下命令在**大屏前端项目**执行，假设收到的包已放入项目的 `vendor/`。使用项目现有的 Vue 3.5（兼容范围 `^3.5.0`），Three.js 版本为 `0.184.0`。团队或 CI 通过同一份包或内网制品库安装。
 
 ```sh
-pnpm add ./vendor/twin-studio-viewer-0.13.0.tgz three@0.184.0
+pnpm add ./vendor/twin-studio-viewer-0.14.0.tgz three@0.184.0
 pnpm list @twin-studio/viewer vue three --depth=0
 ```
 
@@ -44,7 +44,7 @@ pnpm list @twin-studio/viewer vue three --depth=0
 
 SDK 默认先请求 `GET /api/v1/assets/by-ids?ids=A&ids=B`，根据返回的 `{id, fileId}` 再请求 `GET /api/v1/files/download-urls?ids=143&ids=201`，按 `fileId` 匹配 `downloadUrl`。若资产记录已含 `{id, downloadUrl}`，该资源跳过第二步。每批最多 64 个不同 ID。地址直接取自业务后端，模型字节由浏览器从对象存储读取。
 
-内网只改了路径和请求头时，在一个地方配置 `asset-api` 即可。SDK 0.13.0 的批量协议使用 GET、重复的 `ids` 参数和 `{code: 0, data: [...]}` 响应。如果实际方法或响应结构不同，让接入层或网关统一转换成该协议。业务页面只传场景。旧页面显式传入 `resolve-asset` 会覆盖自动加载；迁到批量模式时移除这个属性。凭据留在登录会话中，场景 JSON 只保存资源引用及数据源配置。[批量请求和响应示例](API.md#正式环境的模型下载)
+内网只改了路径和请求头时，在一个地方配置 `asset-api` 即可。SDK 0.14.0 的批量协议使用 GET、重复的 `ids` 参数和 `{code: 0, data: [...]}` 响应。如果实际方法或响应结构不同，让接入层或网关统一转换成该协议。业务页面只传场景。旧页面显式传入 `resolve-asset` 会覆盖自动加载；迁到批量模式时移除这个属性。凭据留在登录会话中，场景 JSON 只保存资源引用及数据源配置。[批量请求和响应示例](API.md#正式环境的模型下载)
 
 ## 4. 可直接运行的 Vue 接入组件
 
@@ -183,3 +183,9 @@ function interaction(event: ViewerInteractionEvent) {
 | 连续切换两个项目，再离开页面 | 新项目使用自己的设备、选中项和镜头，旧场景的轮询和连接随 Viewer 卸载释放 |
 
 交付前在大屏仓库执行现有的类型检查和生产构建，并记录用到的 SDK 版本、测试项目、已通过的联动项及待内网核实的接口差异。完整接口签名以[随包类型声明](packages/viewer/index.d.ts)为准；运行示例和后端协议分别见 [Viewer 说明](packages/viewer/README.md) 和[前后端接口文档](API.md)。
+
+### 储能柜动画和部件数据（Viewer 0.14.0）
+
+使用编辑器保存的柜体预设时，大屏传入场景即可单击开关门、双击拆解或复位。大屏自己的按钮也可以调用 `viewerRef.value.playAnimation(nodeId, 'Explode', 'toggle')`。这里传场景内柜体节点的 `id`。同一资源放置多次，每个实例有独立的动画状态。
+
+点击已绑定的部件时，从 `target-click` 事件的 `bindingTarget` 取部件目标，从 `data` 取设备读数。要主动定位同一部件，将该目标传给 `focusTarget`。刷新单个部件的数据可以调用 `getObjectData(bindingTarget)`。

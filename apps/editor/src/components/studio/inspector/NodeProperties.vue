@@ -10,6 +10,7 @@ import UiText from '@/components/ui/UiText.vue'
 import { useSession } from '@/studio/context'
 import AreaFields from './AreaFields.vue'
 import PathFields from './PathFields.vue'
+import ModelMotion from './ModelMotion.vue'
 import ModelMaterial from './ModelMaterial.vue'
 import PanelInstanceFields from './PanelInstanceFields.vue'
 
@@ -37,7 +38,15 @@ const rows = computed(() => allRows.filter(row => node.value?.kind !== 'panel' |
 
 <template>
   <div data-testid="node-properties">
-    <UiSection title="基本">
+    <UiSection v-if="node?.kind === 'model' && session.ui.selectedPart" title="部件">
+      <UiRow label="显示">
+        <UiSwitch
+          :model-value="node.model.overrides?.[session.ui.selectedPart]?.visible ?? true"
+          @update:model-value="session.setPartVisible($event)"
+        />
+      </UiRow>
+    </UiSection>
+    <UiSection v-else title="基本">
       <UiRow v-if="node" label="名称">
         <UiText :model-value="node.name" data-testid="node-name" @commit="session.nodes.rename(node!.id, $event)" />
       </UiRow>
@@ -49,7 +58,7 @@ const rows = computed(() => allRows.filter(row => node.value?.kind !== 'panel' |
       </UiRow>
     </UiSection>
 
-    <UiSection v-if="node" title="变换">
+    <UiSection v-if="node && !session.ui.selectedPart" title="变换">
       <UiRow v-for="row in rows" :key="row.key" :label="row.label">
         <template v-if="row.key === 'scale'" #label>
           {{ row.label }}
@@ -76,6 +85,7 @@ const rows = computed(() => allRows.filter(row => node.value?.kind !== 'panel' |
     <AreaFields v-if="node?.kind === 'area'" :key="node.id" :node="node" />
     <PathFields v-if="node?.kind === 'path'" :key="node.id" :node="node" />
     <ModelMaterial v-if="node?.kind === 'model'" :key="node.id" :node="node" />
+    <ModelMotion v-if="node?.kind === 'model' && !session.ui.selectedPart" :node="node" />
     <PanelInstanceFields v-if="node?.kind === 'panel'" :key="node.id" :node="node" />
   </div>
 </template>

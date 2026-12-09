@@ -106,6 +106,8 @@ export class TwinSceneRuntime {
           clear: () => this.clearSelection(),
           focus: target => this.focusTarget(target),
           flyToBookmark: id => this.flyToBookmark(id),
+          playAnimation: (target, clip, mode) => this.sync.animatorFor(targetNodeId(target))?.play(clip, mode),
+          stopAnimation: (target, clip) => this.sync.animatorFor(targetNodeId(target))?.stop(clip),
           deviceId: target => this.resolveBinding(target)?.device.id ?? null,
           emit: event => this.options.onInteractionEvent?.(event),
         },

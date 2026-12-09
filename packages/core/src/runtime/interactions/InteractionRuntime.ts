@@ -1,6 +1,6 @@
 import type { Object3D } from 'three'
 import type { ViewerClickHit, ViewerInteractionEvent } from '../../contract/viewerContract'
-import type { InteractionTrigger, SceneInteraction } from '../../domain/interactions'
+import type { AnimationPlayMode, InteractionTrigger, SceneInteraction } from '../../domain/interactions'
 import { twinBindingTargetKey, type TwinBindingTarget } from '../../domain/twin'
 import type { TwinEngine } from '../../engine'
 import type { BindingTargetResolver } from '../twin/BindingTargetResolver'
@@ -8,6 +8,8 @@ import type { TwinRuntimeState } from '../twin/TwinDataRuntime'
 import { ViewerPointerEvents } from '../twin/ViewerPointerEvents'
 
 interface InteractionHost {
+  playAnimation(target: TwinBindingTarget, clip: string, mode: AnimationPlayMode): void
+  stopAnimation(target: TwinBindingTarget, clip?: string): void
   resolver: BindingTargetResolver
   select(target: TwinBindingTarget): void
   clear(): void
@@ -80,6 +82,12 @@ export class InteractionRuntime {
       const action = rule.action
       const target = action.target ?? rule.source
       switch (action.type) {
+        case 'play-animation':
+          this.host.playAnimation(target, action.clip, action.mode)
+          break
+        case 'stop-animation':
+          this.host.stopAnimation(target, action.clip)
+          break
         case 'select':
           this.host.select(target)
           break

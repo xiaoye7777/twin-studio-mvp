@@ -1,5 +1,6 @@
 import { loadSceneDocument } from '@twin-studio/core'
 import { assetRepository, HttpSceneRepository, projectApi } from '@/api/repositories'
+import { applyCabinetPreset, isCabinetFile } from '@/studio/cabinetPreset'
 import manifest from './campusAssets.json'
 
 export const campusExamples = [
@@ -35,7 +36,10 @@ export async function createCampus(example: (typeof campusExamples)[number]) {
     const { asset } = await assetRepository.uploadFile(file, 'model', { title: resource.title })
     ids.set(filename, asset.id)
   }
-  for (const node of models) node.model.assetId = ids.get(node.model.assetId)!
+  for (const node of models) {
+    if (isCabinetFile(node.model.assetId)) applyCabinetPreset(document, node.id)
+    node.model.assetId = ids.get(node.model.assetId)!
+  }
   const project = await projectApi.create(example.name, example.description)
   document.projectId = project.id
   document.metadata = { name: project.name, updatedAt: new Date().toISOString() }

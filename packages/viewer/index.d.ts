@@ -134,6 +134,7 @@ export interface VisualRule {
   priority: number
   template: EffectTemplate | null
 }
+export type AnimationPlayMode = 'toggle' | 'once' | 'loop'
 export type InteractionTrigger = 'click' | 'double-click' | 'hover-enter' | 'hover-leave'
 export type InteractionMetadataValue =
   string | number | boolean | null | InteractionMetadataValue[] | { [key: string]: InteractionMetadataValue }
@@ -146,6 +147,8 @@ export type SceneInteraction = {
   action: { target?: TwinBindingTarget } & (
     | { type: 'select' | 'clear-selection' | 'focus' | 'show' | 'hide' | 'toggle' | 'highlight' }
     | { type: 'emit-event'; eventName: string; metadata?: InteractionMetadata }
+    | { type: 'play-animation'; clip: string; mode: AnimationPlayMode }
+    | { type: 'stop-animation'; clip?: string }
     | { type: 'fly-to-bookmark'; bookmarkId: string }
   )
 }
@@ -198,6 +201,8 @@ export interface TwinSceneViewerPublicApi {
   getSelection(): ViewerSelection
   clearSelection(): void
   /** Moves the camera to an object. */
+  playAnimation(nodeId: string, clip: string, mode?: AnimationPlayMode): boolean
+  stopAnimation(nodeId: string, clip?: string): boolean
   focusTarget(target: TwinBindingTarget): Promise<boolean>
   /** Moves the camera to the object bound to a device. */
   focusDevice(deviceId: string): Promise<boolean>
@@ -271,7 +276,15 @@ interface SceneNodeBaseV2 {
 }
 export type SceneNodeV2 = SceneNodeBaseV2 &
   (
-    | { kind: 'model'; model: { assetId: string; material?: ModelMaterial } }
+    | {
+        kind: 'model'
+        model: {
+          assetId: string
+          material?: ModelMaterial
+          overrides?: Record<string, { material?: ModelMaterial; visible?: boolean }>
+          animation?: { clip: string | null; loop: boolean; speed: number }
+        }
+      }
     | {
         kind: 'primitive'
         primitive: {

@@ -168,6 +168,8 @@ onBeforeUnmount(() => {
 })
 
 const publicApi: TwinSceneViewerPublicApi = {
+  playAnimation: (id, clip, mode = 'toggle') => session.value?.sync.animatorFor(id)?.play(clip, mode) ?? false,
+  stopAnimation: (id, clip) => session.value?.sync.animatorFor(id)?.stop(clip) ?? false,
   selectTarget: target => session.value?.selectTarget(target) ?? false,
   selectDevice: id => session.value?.selectDevice(id) ?? false,
   getSelection: () => session.value?.getSelection() ?? null,

@@ -32,3 +32,28 @@ it('isolates an instance, updates all its material slots, and restores shared ma
   expect(release).toHaveBeenCalledOnce()
   expect(releaseTexture).not.toHaveBeenCalled()
 })
+
+it('layers nested part overrides over the model without changing siblings or another instance', () => {
+  const shared = new MeshStandardMaterial({ color: '#ffffff' })
+  const pack = new Group()
+  pack.userData.assetNodeId = 'pack'
+  const cell = new Mesh(undefined, shared)
+  cell.userData.assetNodeId = 'cell'
+  const other = new Mesh(undefined, shared)
+  pack.add(cell, other)
+  const shell = new Mesh(undefined, shared)
+  const secondInstance = new Mesh(undefined, shared)
+  const materials = new ModelMaterials(new Group().add(pack, shell))
+  materials.apply(
+    { color: '#00aa00' },
+    { pack: { material: { metalness: 0.9 } }, cell: { material: { color: '#aa0000' } } },
+  )
+  expect(cell.material.color.getHexString()).toBe('aa0000')
+  expect(other.material.color.getHexString()).toBe('00aa00')
+  expect(cell.material.metalness).toBe(0.9)
+  expect(other.material.metalness).toBe(0.9)
+  expect(shell.material.metalness).toBe(0)
+  expect(secondInstance.material.color.getHexString()).toBe('ffffff')
+  materials.apply()
+  expect(cell.material).toBe(shared)
+})

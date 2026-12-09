@@ -45,6 +45,7 @@ function drag(event: DragEvent): void {
       assetId: props.model.id,
       name: props.model.title,
       scale: props.model.scale,
+      filename: props.model.name,
     })
 }
 </script>

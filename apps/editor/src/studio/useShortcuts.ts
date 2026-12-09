@@ -31,6 +31,15 @@ export function useStudioShortcuts(session: ShallowRef<EditorSession | null>, on
     if (mod && key === 's') return run(onSave)
     if (mod && key === 'z') return run(() => (event.shiftKey ? s.redo() : s.undo()))
     if (mod && key === 'y') return run(() => s.redo())
+    if (s.ui.selectedPart) {
+      if (key === 'h')
+        return run(() => {
+          const node = s.selectedNodes[0]
+          if (node?.kind === 'model') s.setPartVisible(node.model.overrides?.[s.ui.selectedPart]?.visible === false)
+        })
+      // Node-only operations would otherwise affect the entire cabinet.
+      if (['delete', 'backspace', 'end'].includes(key) || (mod && ['c', 'd', 'g'].includes(key))) return
+    }
     if (mod && key === 'd') return run(() => s.nodes.duplicateSelection())
     if (mod && key === 'c') return run(() => s.nodes.copySelection())
     if (mod && key === 'v') return run(() => s.nodes.paste())
