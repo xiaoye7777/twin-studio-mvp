@@ -294,6 +294,14 @@
 .s-select .el-select__wrapper.is-disabled {
   background: var(--s-panel-2);
 }
+.s-select .el-select__caret:has(.lucide-chevron-down) {
+  font-size: 12px;
+  color: #788896;
+  transform: none;
+}
+.s-select .lucide-chevron-down {
+  stroke-width: 3.2;
+}
 .s-select-popup.el-popper.is-light,
 .s-select-popup.el-popper.is-light .el-popper__arrow::before {
   background: var(--s-panel);
