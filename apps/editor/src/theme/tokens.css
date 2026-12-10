@@ -26,6 +26,9 @@
   --s-panel-2: #262c32;
   --s-raised: #2d343b;
   --s-field: #171b1f;
+  --s-field-border: #4b5761;
+  --s-field-shadow: 0 1px 2px rgb(0 0 0 / 0.14);
+  --s-field-ring: rgb(79 184 204 / 0.22);
   --s-hover: #2f363d;
   --s-active: #384048;
   --s-line: #2e353b;
@@ -96,6 +99,9 @@
   --s-panel-2: #f1f5f7;
   --s-raised: #f9fbfc;
   --s-field: #ffffff;
+  --s-field-border: #afc0ca;
+  --s-field-shadow: 0 1px 2px rgb(25 49 64 / 0.07);
+  --s-field-ring: rgb(8 109 119 / 0.16);
   --s-hover: #eaf0f3;
   --s-active: #dde7ec;
   --s-line: #c6d1d8;

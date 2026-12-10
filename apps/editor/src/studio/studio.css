@@ -239,54 +239,120 @@
 
 .s-input,
 .s-select,
-.s-textarea {
-  width: 100%;
-  height: 26px;
+.s-textarea,
+.s-field-shell {
   min-width: 0;
-  padding: 0 8px;
-  border: 1px solid var(--s-line-2);
-  border-radius: var(--s-radius-sm);
-  background: var(--s-field);
+  height: 30px;
+  border: 1px solid var(--s-field-border);
+  border-radius: 6px;
+  background-color: var(--s-field);
+  box-shadow: var(--s-field-shadow);
   color: var(--s-fg);
   font-size: 12px;
-  outline: none;
   transition:
     border-color 120ms ease,
     box-shadow 120ms ease;
 }
 
+:is(.s-input, .s-select, .s-textarea) {
+  width: 100%;
+  padding-inline: 9px;
+  outline: none;
+  caret-color: var(--s-accent-2);
+}
+
 .s-textarea {
   height: auto;
-  min-height: 52px;
-  padding: 6px 8px;
-  line-height: 1.5;
+  min-height: 64px;
+  padding-block: 7px;
+  line-height: 1.6;
   resize: vertical;
 }
 
 .s-select {
   appearance: none;
-  padding-right: 22px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238895a0' stroke-width='1.4'/%3E%3C/svg%3E");
+  padding-inline-end: 25px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='m3 4.5 3 3 3-3' fill='none' stroke='%23788896' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 8px center;
+  text-overflow: ellipsis;
   cursor: pointer;
 }
 
 .s-select option {
-  background: var(--s-panel-2);
+  background-color: var(--s-panel);
+  color: var(--s-fg);
 }
 
-.s-input:hover,
-.s-select:hover,
-.s-textarea:hover {
+/* On browsers with customizable native selects, style the open list as well as its trigger. */
+@supports (appearance: base-select) and selector(::picker(select)) {
+  .s-select,
+  .s-select::picker(select) {
+    appearance: base-select;
+  }
+  .s-select {
+    align-items: center;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .s-select::picker-icon {
+    display: none;
+  }
+  .s-select::picker(select) {
+    max-height: min(320px, 50vh);
+    margin-block: 4px;
+    padding: 4px;
+    border: 1px solid var(--s-field-border);
+    border-radius: 8px;
+    background: var(--s-panel);
+    box-shadow: var(--s-shadow);
+    color: var(--s-fg);
+    overflow-y: auto;
+  }
+  .s-select option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 30px;
+    padding: 5px 9px;
+    border-radius: 4px;
+    font: 12px/1.5 var(--s-font);
+    overflow-wrap: anywhere;
+  }
+  .s-select option:checked {
+    background: var(--s-accent-soft);
+    color: var(--s-accent-2);
+    font-weight: 600;
+  }
+  .s-select option:is(:hover, :focus-visible):not(:disabled) {
+    outline: 1px solid var(--s-accent-line);
+    outline-offset: -1px;
+    background: var(--s-hover);
+  }
+}
+
+:is(.s-input, .s-select, .s-textarea, .s-field-shell):hover {
   border-color: var(--s-line-strong);
 }
-
-.s-input:focus,
-.s-select:focus,
-.s-textarea:focus {
-  border-color: var(--s-accent-line);
-  box-shadow: 0 0 0 2px var(--s-accent-soft);
+:is(.s-input, .s-select, .s-textarea):focus,
+.s-field-shell:focus-within {
+  border-color: var(--s-accent);
+  box-shadow: 0 0 0 2px var(--s-field-ring);
+}
+:is(.s-input, .s-textarea)::placeholder,
+.s-field-shell input::placeholder {
+  color: var(--s-fg-3);
+}
+:is(.s-input, .s-select, .s-textarea):disabled,
+.s-field-shell.is-disabled {
+  border-color: var(--s-line);
+  background-color: var(--s-panel-2);
+  color: var(--s-fg-3);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+:is(.s-input, .s-textarea)[aria-invalid='true'] {
+  border-color: var(--s-danger);
 }
 
 .s-kbd {

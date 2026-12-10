@@ -74,7 +74,7 @@ function onPointerDown(event: PointerEvent): void {
 </script>
 
 <template>
-  <label class="ui-number" :class="{ 'is-disabled': disabled, 'is-dragging': dragging }">
+  <label class="ui-number s-field-shell" :class="{ 'is-disabled': disabled, 'is-dragging': dragging }">
     <span
       v-if="label"
       class="ui-number__label"
@@ -100,19 +100,8 @@ function onPointerDown(event: PointerEvent): void {
 <style scoped>
 .ui-number {
   display: flex;
-  height: 24px;
-  min-width: 0;
+  height: 28px;
   align-items: center;
-  border: 1px solid var(--s-line-2);
-  border-radius: var(--s-radius-sm);
-  background: var(--s-field);
-  transition: border-color 120ms ease;
-}
-.ui-number:hover {
-  border-color: var(--s-line-strong);
-}
-.ui-number:focus-within {
-  border-color: var(--s-accent-line);
 }
 .ui-number__label {
   display: grid;
@@ -123,6 +112,8 @@ function onPointerDown(event: PointerEvent): void {
   padding: 0 4px;
   border-right: 1px solid var(--s-line);
   color: var(--s-fg-3);
+  background-color: var(--s-panel-2);
+  border-radius: 5px 0 0 5px;
   font-size: 10px;
   font-weight: 600;
   cursor: ew-resize;
@@ -139,14 +130,15 @@ function onPointerDown(event: PointerEvent): void {
   background: transparent;
   outline: none;
   font-family: var(--s-mono);
-  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
 }
 .ui-number__unit {
   padding-right: 6px;
   color: var(--s-fg-3);
   font-size: 10.5px;
 }
-.ui-number.is-disabled {
-  opacity: 0.5;
+.ui-number.is-disabled :is(input, span) {
+  cursor: not-allowed;
 }
 </style>

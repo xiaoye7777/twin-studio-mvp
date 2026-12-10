@@ -19,10 +19,11 @@ function applyText(): void {
 </script>
 
 <template>
-  <div class="ui-color">
+  <div class="ui-color s-field-shell">
     <label class="ui-color__swatch" :style="{ background: modelValue }">
       <input
         type="color"
+        aria-label="选择颜色"
         :value="modelValue"
         @input="emit('update', ($event.target as HTMLInputElement).value)"
         @change="emit('commit')"
@@ -32,6 +33,7 @@ function applyText(): void {
       v-model="text"
       class="ui-color__text"
       maxlength="7"
+      aria-label="十六进制颜色值"
       @blur="applyText"
       @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
     />
@@ -41,24 +43,17 @@ function applyText(): void {
 <style scoped>
 .ui-color {
   display: flex;
-  height: 24px;
+  height: 28px;
   flex: 1;
-  min-width: 0;
   align-items: center;
-  border: 1px solid var(--s-line-2);
-  border-radius: var(--s-radius-sm);
-  background: var(--s-field);
-}
-.ui-color:focus-within {
-  border-color: var(--s-accent-line);
 }
 .ui-color__swatch {
   position: relative;
   width: 18px;
   height: 18px;
   flex-shrink: 0;
-  margin: 0 3px;
-  border-radius: 3px;
+  margin: 0 5px;
+  border-radius: 4px;
   box-shadow: inset 0 0 0 1px var(--s-line-2);
   cursor: pointer;
 }
@@ -77,7 +72,7 @@ function applyText(): void {
   background: transparent;
   outline: none;
   font-family: var(--s-mono);
-  font-size: 11px;
+  font-size: 12px;
   text-transform: lowercase;
 }
 </style>

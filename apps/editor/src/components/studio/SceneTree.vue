@@ -258,7 +258,7 @@ const menuSections = computed<MenuSections>(() => {
 <template>
   <div class="tree">
     <div class="tree__bar">
-      <div class="tree__search">
+      <div class="tree__search s-field-shell">
         <Search :size="13" />
         <input v-model="query" placeholder="搜索对象" data-testid="tree-search" />
       </div>
@@ -329,7 +329,7 @@ const menuSections = computed<MenuSections>(() => {
             v-if="shell.renaming === row.node.id"
             ref="renameInput"
             v-model="renameText"
-            class="tree__rename"
+            class="tree__rename s-input"
             @click.stop
             @blur="finishRename(row.node)"
             @keydown.enter.prevent="finishRename(row.node)"
@@ -421,15 +421,10 @@ const menuSections = computed<MenuSections>(() => {
   align-items: center;
   gap: 6px;
   padding: 0 8px;
-  border: 1px solid var(--s-line-2);
-  border-radius: 5px;
-  background: var(--s-field);
   color: var(--s-fg-3);
 }
-.tree__search:focus-within {
-  border-color: var(--s-accent-line);
-}
 .tree__search input {
+  color: var(--s-fg);
   width: 100%;
   border: 0;
   background: transparent;

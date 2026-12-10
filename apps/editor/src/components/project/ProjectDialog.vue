@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 新建场景和编辑场景信息共用的对话框：标题、描述。 */
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 const props = defineProps<{
   modelValue: boolean
@@ -16,7 +16,10 @@ const emit = defineEmits<{
 }>()
 const name = ref('')
 const description = ref('')
-const error = ref('')
+const attempted = ref(false)
+const error = computed(() =>
+  attempted.value && (name.value.trim().length < 2 || name.value.trim().length > 40) ? '标题为 2–40 个字符' : '',
+)
 
 watch(
   () => props.modelValue,
@@ -24,17 +27,15 @@ watch(
     if (!open) return
     name.value = props.initial?.name ?? ''
     description.value = props.initial?.description ?? ''
-    error.value = ''
+    attempted.value = false
   },
 )
 
 function submit(): void {
   if (props.busy) return
   const text = name.value.trim()
-  if (text.length < 2 || text.length > 40) {
-    error.value = '标题为 2–40 个字符'
-    return
-  }
+  attempted.value = true
+  if (error.value) return
   emit('submit', { name: text, description: description.value.trim() })
 }
 </script>
@@ -52,6 +53,7 @@ function submit(): void {
       <span>标题</span>
       <input
         v-model="name"
+        :aria-invalid="!!error"
         class="s-input"
         maxlength="40"
         placeholder="例如：深圳储能产业园"
@@ -96,7 +98,7 @@ function submit(): void {
   margin-top: 14px;
 }
 .field .s-input {
-  height: 32px;
+  height: 35px;
   font-size: 13px;
 }
 .field .s-textarea {
