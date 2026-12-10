@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { type ModelNodeV2 } from '@twin-studio/core'
+import UiSelect from '@/components/ui/UiSelect.vue'
 import UiRow from '@/components/ui/UiRow.vue'
 import UiSection from '@/components/ui/UiSection.vue'
 import UiSlider from '@/components/ui/UiSlider.vue'
@@ -56,16 +57,11 @@ function setAnimation(patch: Partial<NonNullable<ModelNodeV2['model']['animation
 <template>
   <UiSection v-if="clips.length" title="动画" data-testid="model-animation">
     <UiRow label="动画片段">
-      <select
-        class="s-select"
-        :value="clipValue"
-        data-testid="animation-clip"
-        @change="setClip(($event.target as HTMLSelectElement).value)"
-      >
-        <option value="__default">自动（{{ clips[0] }}）</option>
-        <option value="__none">不播放</option>
-        <option v-for="clip in clips" :key="clip" :value="clip">{{ clip }}</option>
-      </select>
+      <UiSelect :model-value="clipValue" data-testid="animation-clip" @update:model-value="setClip($event)">
+        <el-option value="__default" :label="`自动（${clips[0]}）`" />
+        <el-option value="__none" label="不播放" />
+        <el-option v-for="clip in clips" :key="clip" :value="clip" :label="clip" />
+      </UiSelect>
     </UiRow>
     <UiRow label="播放速度">
       <UiSlider

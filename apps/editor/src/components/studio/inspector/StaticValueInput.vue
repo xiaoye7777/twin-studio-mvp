@@ -3,6 +3,7 @@
  * 静态数据的一个值：按变量类型显示数字框、是/否下拉或文本框。改完（回车或失焦）就生效；清空表示不设值。
  */
 import type { TwinVariableDataType } from '@twin-studio/core'
+import UiSelect from '@/components/ui/UiSelect.vue'
 
 defineProps<{ dataType: TwinVariableDataType; value: number | string | boolean | undefined; testid?: string }>()
 const emit = defineEmits<{ commit: [value: number | string | boolean | null] }>()
@@ -18,24 +19,17 @@ function commitText(text: string, dataType: TwinVariableDataType): void {
 </script>
 
 <template>
-  <select
+  <UiSelect
     v-if="dataType === 'boolean'"
-    class="s-select static-value"
-    :value="value === undefined ? '' : String(value)"
+    class="static-value"
+    :model-value="value === undefined ? '' : String(value)"
     :data-testid="testid"
-    @change="
-      emit(
-        'commit',
-        ($event.target as HTMLSelectElement).value === ''
-          ? null
-          : ($event.target as HTMLSelectElement).value === 'true',
-      )
-    "
+    @update:model-value="emit('commit', $event === '' ? null : $event === 'true')"
   >
-    <option value="">—</option>
-    <option value="true">是</option>
-    <option value="false">否</option>
-  </select>
+    <el-option value="" label="—" />
+    <el-option value="true" label="是" />
+    <el-option value="false" label="否" />
+  </UiSelect>
   <input
     v-else
     class="s-input s-mono static-value"
@@ -51,7 +45,10 @@ function commitText(text: string, dataType: TwinVariableDataType): void {
 <style scoped>
 .static-value {
   height: 24px;
-  padding: 0 6px;
+
   border-color: color-mix(in srgb, var(--s-data) 45%, transparent);
+}
+.static-value.s-input {
+  padding: 0 6px;
 }
 </style>

@@ -2,6 +2,7 @@
 /** HTTP 接口的配置：请求（地址、定时开关、参数、请求头、请求体、认证）+ 数据解析 + 涉及设备 + 试请求。 */
 import { computed, ref } from 'vue'
 import { type HttpDataSourceConfig, isSafeHttpUrl } from '@twin-studio/core'
+import UiSelect from '@/components/ui/UiSelect.vue'
 import UiRow from '@/components/ui/UiRow.vue'
 import UiSection from '@/components/ui/UiSection.vue'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
@@ -41,15 +42,15 @@ const seconds = (event: Event, max: number, fallback: number) =>
       />
     </UiRow>
     <UiRow label="地址">
-      <select
-        class="s-select fields__method"
-        :value="source.method"
+      <UiSelect
+        class="fields__method"
+        :model-value="source.method"
         data-testid="source-method"
-        @change="update({ method: ($event.target as HTMLSelectElement).value as 'GET' | 'POST' })"
+        @update:model-value="update({ method: $event as 'GET' | 'POST' })"
       >
-        <option>GET</option>
-        <option>POST</option>
-      </select>
+        <el-option value="GET" label="GET" />
+        <el-option value="POST" label="POST" />
+      </UiSelect>
       <UiText :model-value="source.url" mono data-testid="datasource-http-url" @commit="setUrl" />
     </UiRow>
     <p v-if="urlError" class="fields__error">{{ urlError }}</p>

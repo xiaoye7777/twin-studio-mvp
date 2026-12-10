@@ -3,6 +3,7 @@
 import { RotateCcw, Tags } from 'lucide-vue-next'
 import { computed } from 'vue'
 import type { PanelNodeV2 } from '@twin-studio/core'
+import UiSelect from '@/components/ui/UiSelect.vue'
 import UiRow from '@/components/ui/UiRow.vue'
 import UiSection from '@/components/ui/UiSection.vue'
 import UiText from '@/components/ui/UiText.vue'
@@ -22,15 +23,14 @@ const hasOverride = computed(() => props.node.panel.title !== undefined || !!pro
 <template>
   <UiSection title="面板" data-testid="panel-instance">
     <UiRow label="关联对象" hint="面板显示这个对象绑定的设备的数据；点击它时显示面板（点击显示模式）">
-      <select
-        class="s-select"
-        :value="node.panel.targetNodeId ?? ''"
+      <UiSelect
+        :model-value="node.panel.targetNodeId ?? ''"
         data-testid="panel-target"
-        @change="session.panels.setTarget(node.id, ($event.target as HTMLSelectElement).value || null)"
+        @update:model-value="session.panels.setTarget(node.id, $event || null)"
       >
-        <option value="">不关联</option>
-        <option v-for="model in models" :key="model.id" :value="model.id">{{ model.name }}</option>
-      </select>
+        <el-option value="" label="不关联" />
+        <el-option v-for="model in models" :key="model.id" :value="model.id" :label="model.name" />
+      </UiSelect>
     </UiRow>
     <UiRow label="设备编号">
       <UiText

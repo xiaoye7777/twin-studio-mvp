@@ -61,16 +61,6 @@ const icon = computed(() => (choice.value === 'system' ? Monitor : active.value.
   background: var(--s-hover);
   color: var(--s-fg);
 }
-.theme-switcher.has-label::after {
-  content: '';
-  width: 9px;
-  height: 6px;
-  background: currentColor;
-  clip-path: polygon(0 0, 100% 0, 50% 100%);
-}
-.theme-switcher.has-label.is-open::after {
-  rotate: 180deg;
-}
 .theme-switcher.has-label {
   padding: 0 10px;
 }

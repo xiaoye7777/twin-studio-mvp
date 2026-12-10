@@ -8,6 +8,7 @@
 import { ChevronRight, X } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 import { type ActiveDataSourceConfig, sourceProvides, type SourceDevice } from '@twin-studio/core'
+import UiSelect from '@/components/ui/UiSelect.vue'
 import UiSection from '@/components/ui/UiSection.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import { useSession } from '@/studio/context'
@@ -112,19 +113,20 @@ function toggleRow(id: string): void {
       </div>
 
       <div class="devices__add">
-        <select
-          class="s-select"
+        <UiSelect
           :disabled="!remaining.length"
+          model-value=""
           data-testid="source-add-device"
-          @change="
-            (add([($event.target as HTMLSelectElement).value]), (($event.target as HTMLSelectElement).value = ''))
-          "
+          @update:model-value="add([$event])"
         >
-          <option value="">{{ remaining.length ? '添加设备…' : '场景里的设备都已添加' }}</option>
-          <option v-for="device in remaining" :key="device.id" :value="device.id">
-            {{ device.name || device.id }}（{{ device.id }}）
-          </option>
-        </select>
+          <el-option value="" :label="remaining.length ? '添加设备…' : '场景里的设备都已添加'" />
+          <el-option
+            v-for="device in remaining"
+            :key="device.id"
+            :value="device.id"
+            :label="`${device.name || device.id}（${device.id}）`"
+          />
+        </UiSelect>
         <button class="s-btn s-btn--sm" :disabled="!remaining.length" @click="add(remaining.map(device => device.id))">
           全部添加
         </button>

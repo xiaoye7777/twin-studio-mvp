@@ -11,6 +11,7 @@ import {
   type SceneNodeV2,
   type VisualRule,
 } from '@twin-studio/core'
+import UiSelect from '@/components/ui/UiSelect.vue'
 import UiColor from '@/components/ui/UiColor.vue'
 import UiNumber from '@/components/ui/UiNumber.vue'
 import UiRow from '@/components/ui/UiRow.vue'
@@ -218,37 +219,33 @@ const operators = ['>', '>=', '<', '<=', '==', '!='] as const
           </button>
         </header>
         <div class="rule__condition">
-          <select
-            class="s-select"
-            :value="rule.variableKey"
-            @change="setCondition(rule, { variableKey: ($event.target as HTMLSelectElement).value })"
+          <UiSelect :model-value="rule.variableKey" @update:model-value="setCondition(rule, { variableKey: $event })">
+            <el-option
+              v-for="variable in binding?.variables ?? []"
+              :key="variable.key"
+              :value="variable.key"
+              :label="variable.name || variable.key"
+            />
+          </UiSelect>
+          <UiSelect
+            :model-value="rule.condition.operator"
+            @update:model-value="setCondition(rule, { operator: $event })"
           >
-            <option v-for="variable in binding?.variables ?? []" :key="variable.key" :value="variable.key">
-              {{ variable.name || variable.key }}
-            </option>
-          </select>
-          <select
-            class="s-select"
-            :value="rule.condition.operator"
-            @change="setCondition(rule, { operator: ($event.target as HTMLSelectElement).value })"
-          >
-            <option
+            <el-option
               v-for="operator in rule.condition.dataType === 'number' ? operators : (['==', '!='] as const)"
               :key="operator"
               :value="operator"
-            >
-              {{ operator }}
-            </option>
-          </select>
-          <select
+              :label="operator"
+            />
+          </UiSelect>
+          <UiSelect
             v-if="rule.condition.dataType === 'boolean'"
-            class="s-select"
-            :value="String(rule.condition.value)"
-            @change="setCondition(rule, { value: ($event.target as HTMLSelectElement).value })"
+            :model-value="String(rule.condition.value)"
+            @update:model-value="setCondition(rule, { value: $event })"
           >
-            <option value="true">是</option>
-            <option value="false">否</option>
-          </select>
+            <el-option value="true" label="是" />
+            <el-option value="false" label="否" />
+          </UiSelect>
           <UiText
             v-else
             :model-value="String(rule.condition.value)"
@@ -258,13 +255,9 @@ const operators = ['>', '>=', '<', '<=', '==', '!='] as const
         </div>
         <div class="rule__then">
           <span>显示</span>
-          <select
-            class="s-select"
-            :value="rule.template?.id"
-            @change="setTemplate(rule, ($event.target as HTMLSelectElement).value)"
-          >
-            <option v-for="template in templates" :key="template.id" :value="template.id">{{ template.name }}</option>
-          </select>
+          <UiSelect :model-value="rule.template?.id" @update:model-value="setTemplate(rule, $event)">
+            <el-option v-for="template in templates" :key="template.id" :value="template.id" :label="template.name" />
+          </UiSelect>
         </div>
       </div>
       <p v-if="rules.length && !ruleStatus" class="fx__note s-hint">

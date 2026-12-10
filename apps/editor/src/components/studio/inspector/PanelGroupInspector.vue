@@ -6,6 +6,7 @@
 import { MousePointerClick, Plus, X } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 import type { PanelGroupNodeV2, PanelTemplate } from '@twin-studio/core'
+import UiSelect from '@/components/ui/UiSelect.vue'
 import UiNumber from '@/components/ui/UiNumber.vue'
 import UiRow from '@/components/ui/UiRow.vue'
 import UiSection from '@/components/ui/UiSection.vue'
@@ -43,11 +44,9 @@ function deviceOf(panelId: string): string {
   return session.devices.bindingFor(panelId)?.device.id ?? ''
 }
 
-function applyDeviceType(event: Event): void {
-  const select = event.target as HTMLSelectElement
-  const type = session.devices.templates.find(item => item.id === select.value)
+function applyDeviceType(id: string): void {
+  const type = session.devices.templates.find(item => item.id === id)
   if (type) panels.applyDeviceType(props.node.id, type)
-  select.value = ''
 }
 
 function togglePlacing(): void {
@@ -113,10 +112,10 @@ function togglePlacing(): void {
         />
       </UiRow>
       <UiRow label="套用设备" hint="按设备类型填好字段，会替换现有字段">
-        <select class="s-select" data-testid="template-device-type" @change="applyDeviceType">
-          <option value="">选择设备类型…</option>
-          <option v-for="type in session.devices.templates" :key="type.id" :value="type.id">{{ type.name }}</option>
-        </select>
+        <UiSelect model-value="" data-testid="template-device-type" @update:model-value="applyDeviceType">
+          <el-option value="" label="选择设备类型…" />
+          <el-option v-for="type in session.devices.templates" :key="type.id" :value="type.id" :label="type.name" />
+        </UiSelect>
       </UiRow>
     </UiSection>
 

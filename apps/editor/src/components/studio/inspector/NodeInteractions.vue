@@ -16,6 +16,7 @@ import {
   newId,
   targetNodeId,
 } from '@twin-studio/core'
+import UiSelect from '@/components/ui/UiSelect.vue'
 import UiSection from '@/components/ui/UiSection.vue'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
 import UiText from '@/components/ui/UiText.vue'
@@ -136,32 +137,32 @@ function actionTargetId(item: SceneInteraction): string {
       </div>
       <div v-for="item in items" :key="item.id" class="ix">
         <div class="ix__line">
-          <select
-            class="s-select"
+          <UiSelect
             aria-label="触发事件"
-            :value="item.trigger"
-            @change="setTrigger(item, ($event.target as HTMLSelectElement).value as SceneInteraction['trigger'])"
+            :model-value="item.trigger"
+            @update:model-value="setTrigger(item, $event as SceneInteraction['trigger'])"
           >
-            <option v-for="trigger in interactionTriggers" :key="trigger" :value="trigger">
-              {{ interactionTriggerLabels[trigger] }}
-            </option>
-          </select>
+            <el-option
+              v-for="trigger in interactionTriggers"
+              :key="trigger"
+              :value="trigger"
+              :label="interactionTriggerLabels[trigger]"
+            />
+          </UiSelect>
           <span class="ix__arrow">→</span>
-          <select
-            class="s-select"
+          <UiSelect
             aria-label="响应动作"
-            :value="item.action.type"
-            @change="setAction(item, ($event.target as HTMLSelectElement).value as InteractionAction['type'])"
+            :model-value="item.action.type"
+            @update:model-value="setAction(item, $event as InteractionAction['type'])"
           >
-            <option
+            <el-option
               v-for="type in interactionActionTypes"
               :key="type"
               :value="type"
               :disabled="type === 'fly-to-bookmark' && !doc.bookmarks.length"
-            >
-              {{ interactionActionLabels[type] }}
-            </option>
-          </select>
+              :label="interactionActionLabels[type]"
+            />
+          </UiSelect>
           <UiSwitch
             aria-label="启用交互"
             :model-value="item.enabled"
@@ -189,79 +190,75 @@ function actionTargetId(item: SceneInteraction): string {
         </div>
         <div v-else-if="item.action.type === 'fly-to-bookmark'" class="ix__param">
           <span>镜头</span>
-          <select
-            class="s-select"
+          <UiSelect
             aria-label="镜头"
-            :value="item.action.bookmarkId"
-            @change="
-              updateInteraction(
-                item.id,
-                t =>
-                  t.action.type === 'fly-to-bookmark' &&
-                  (t.action.bookmarkId = ($event.target as HTMLSelectElement).value),
-              )
+            :model-value="item.action.bookmarkId"
+            @update:model-value="
+              updateInteraction(item.id, t => t.action.type === 'fly-to-bookmark' && (t.action.bookmarkId = $event))
             "
           >
-            <option v-if="!doc.bookmarks.length" value="none">（请先在镜头栏添加镜头）</option>
-            <option v-for="bookmark in doc.bookmarks" :key="bookmark.id" :value="bookmark.id">
-              {{ bookmark.name }}
-            </option>
-          </select>
+            <el-option v-if="!doc.bookmarks.length" value="none" label="（请先在镜头栏添加镜头）" />
+            <el-option
+              v-for="bookmark in doc.bookmarks"
+              :key="bookmark.id"
+              :value="bookmark.id"
+              :label="bookmark.name"
+            />
+          </UiSelect>
         </div>
         <template v-else-if="item.action.type === 'play-animation'">
           <div class="ix__param">
             <span>片段</span>
-            <select
-              class="s-select"
-              :value="item.action.clip"
+            <UiSelect
+              :model-value="item.action.clip"
               data-testid="interaction-clip"
-              @change="
-                updateInteraction(
-                  item.id,
-                  t =>
-                    t.action.type === 'play-animation' && (t.action.clip = ($event.target as HTMLSelectElement).value),
-                )
+              @update:model-value="
+                updateInteraction(item.id, t => t.action.type === 'play-animation' && (t.action.clip = $event))
               "
             >
-              <option v-if="!clipsOf(actionTargetId(item)).length" :value="item.action.clip">
-                （这个对象没有动画片段）
-              </option>
-              <option v-for="clip in clipsOf(actionTargetId(item))" :key="clip" :value="clip">{{ clip }}</option>
-            </select>
+              <el-option
+                v-if="!clipsOf(actionTargetId(item)).length"
+                :value="item.action.clip"
+                label="（这个对象没有动画片段）"
+              />
+              <el-option v-for="clip in clipsOf(actionTargetId(item))" :key="clip" :value="clip" :label="clip" />
+            </UiSelect>
           </div>
           <div class="ix__param">
             <span>方式</span>
-            <select
-              class="s-select"
-              :value="item.action.mode"
+            <UiSelect
+              :model-value="item.action.mode"
               data-testid="interaction-mode"
-              @change="
+              @update:model-value="
                 updateInteraction(
                   item.id,
-                  t =>
-                    t.action.type === 'play-animation' &&
-                    (t.action.mode = ($event.target as HTMLSelectElement).value as AnimationPlayMode),
+                  t => t.action.type === 'play-animation' && (t.action.mode = $event as AnimationPlayMode),
                 )
               "
             >
-              <option v-for="mode in animationPlayModes" :key="mode" :value="mode">
-                {{ animationPlayModeLabels[mode] }}
-              </option>
-            </select>
+              <el-option
+                v-for="mode in animationPlayModes"
+                :key="mode"
+                :value="mode"
+                :label="animationPlayModeLabels[mode]"
+              />
+            </UiSelect>
           </div>
         </template>
         <div v-if="targetable.has(item.action.type)" class="ix__param">
           <span>作用于</span>
-          <select
-            class="s-select"
+          <UiSelect
             aria-label="作用于"
-            :value="actionTargetId(item)"
-            @change="setTarget(item, ($event.target as HTMLSelectElement).value)"
+            :model-value="actionTargetId(item)"
+            @update:model-value="setTarget(item, $event)"
           >
-            <option v-for="candidate in doc.nodes" :key="candidate.id" :value="candidate.id">
-              {{ candidate.id === node.id ? `自身（${candidate.name}）` : candidate.name }}
-            </option>
-          </select>
+            <el-option
+              v-for="candidate in doc.nodes"
+              :key="candidate.id"
+              :value="candidate.id"
+              :label="candidate.id === node.id ? `自身（${candidate.name}）` : candidate.name"
+            />
+          </UiSelect>
         </div>
       </div>
       <p v-if="items.length" class="ix__note s-hint">交互在「预览」模式和数据大屏中生效。</p>

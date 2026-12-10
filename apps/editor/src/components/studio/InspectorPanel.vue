@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** 右栏：选中对象时是属性和数据；选中标签组时是模板配置；什么都没选时是场景的环境和数据接口。 */
 import { computed } from 'vue'
+import UiSelect from '@/components/ui/UiSelect.vue'
 import { nodeKindLabels, useSession } from '@/studio/context'
 import { useShell } from '@/studio/shell'
 import NodeInteractions from './inspector/NodeInteractions.vue'
@@ -84,15 +85,14 @@ const sceneTabs = [
     </div>
     <div class="s-scroll">
       <UiRow v-if="model && parts.length && ['properties', 'data'].includes(shell.nodeTab)" label="编辑目标">
-        <select
-          class="s-select"
+        <UiSelect
           aria-label="选择模型部件"
-          :value="session.ui.selectedPart"
-          @change="session.selectPart(model.id, ($event.target as HTMLSelectElement).value)"
+          :model-value="session.ui.selectedPart"
+          @update:model-value="session.selectPart(model.id, $event)"
         >
-          <option value="">整个模型</option>
-          <option v-for="part in parts" :key="part.id" :value="part.id">{{ part.name }}</option>
-        </select>
+          <el-option value="" label="整个模型" />
+          <el-option v-for="part in parts" :key="part.id" :value="part.id" :label="part.name" />
+        </UiSelect>
       </UiRow>
       <PanelGroupInspector v-if="panelGroup" :key="panelGroup.id" :node="panelGroup" />
       <template v-else-if="nodes.length">

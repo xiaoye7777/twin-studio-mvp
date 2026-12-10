@@ -3,6 +3,7 @@
 import { Plus, Radio, Trash2, Unlink } from 'lucide-vue-next'
 import { computed } from 'vue'
 import { newId, type SceneNodeV2, type TwinVariableDefinition } from '@twin-studio/core'
+import UiSelect from '@/components/ui/UiSelect.vue'
 import UiRow from '@/components/ui/UiRow.vue'
 import UiSection from '@/components/ui/UiSection.vue'
 import UiText from '@/components/ui/UiText.vue'
@@ -132,17 +133,19 @@ function removeVariable(index: number): void {
           <span class="s-hint">绑定后，数据接口的数值会显示在信息面板上，并在点击时交给数据大屏</span>
         </div>
         <UiRow label="设备类型">
-          <select
-            :value="devices.selectedTemplate?.id ?? ''"
-            class="s-select"
+          <UiSelect
+            :model-value="devices.selectedTemplate?.id ?? ''"
             data-testid="bind-template"
-            @change="devices.selectTemplate(($event.target as HTMLSelectElement).value)"
+            @update:model-value="devices.selectTemplate($event)"
           >
-            <option v-if="!devices.templates.length" value="">暂无设备类型</option>
-            <option v-for="template in devices.templates" :key="template.id" :value="template.id">
-              {{ template.name }}（{{ template.variables.length }} 个变量）
-            </option>
-          </select>
+            <el-option v-if="!devices.templates.length" value="" label="暂无设备类型" />
+            <el-option
+              v-for="template in devices.templates"
+              :key="template.id"
+              :value="template.id"
+              :label="`${template.name}（${template.variables.length} 个变量）`"
+            />
+          </UiSelect>
         </UiRow>
         <div class="data__actions">
           <button
@@ -209,19 +212,18 @@ function removeVariable(index: number): void {
               @commit="updateVariable(index, { key: $event.trim() || variable.key })"
             />
             <UiText :model-value="variable.name" @commit="updateVariable(index, { name: $event })" />
-            <select
-              class="s-select"
-              :value="variable.dataType"
-              @change="
+            <UiSelect
+              :model-value="variable.dataType"
+              @update:model-value="
                 updateVariable(index, {
-                  dataType: ($event.target as HTMLSelectElement).value as TwinVariableDefinition['dataType'],
+                  dataType: $event as TwinVariableDefinition['dataType'],
                 })
               "
             >
-              <option value="number">数值</option>
-              <option value="boolean">布尔</option>
-              <option value="string">文本</option>
-            </select>
+              <el-option value="number" label="数值" />
+              <el-option value="boolean" label="布尔" />
+              <el-option value="string" label="文本" />
+            </UiSelect>
             <UiText :model-value="variable.unit ?? ''" @commit="updateVariable(index, { unit: $event || undefined })" />
             <StaticValueInput
               v-if="staticSource(variable.key)"
@@ -287,8 +289,11 @@ function removeVariable(index: number): void {
   font-size: 11px;
 }
 .vars__row .s-select {
-  padding-right: 16px;
-  background-position: right 5px center;
+  padding: 0;
+}
+.vars__row :deep(.el-select__wrapper) {
+  padding-inline: 4px;
+  font-size: 11px;
 }
 .vars__value {
   overflow: hidden;

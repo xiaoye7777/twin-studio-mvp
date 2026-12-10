@@ -2,6 +2,7 @@
 /** 批量绑定设备：给选中的对象各绑一台设备，编号自动递增。 */
 import { ElMessage } from 'element-plus'
 import { computed, reactive, watch } from 'vue'
+import UiSelect from '@/components/ui/UiSelect.vue'
 import UiNumber from '@/components/ui/UiNumber.vue'
 import { useSession } from '@/studio/context'
 import { deviceIdFor } from '@/studio/deviceTemplates'
@@ -54,17 +55,19 @@ function run(): void {
   <el-dialog v-model="visible" title="批量绑定设备" width="440px" align-center append-to-body class="studio-dialog">
     <div class="form">
       <label>设备类型</label>
-      <select
-        :value="devices.selectedTemplate?.id ?? ''"
-        class="s-select"
+      <UiSelect
+        :model-value="devices.selectedTemplate?.id ?? ''"
         data-testid="batch-template"
-        @change="devices.selectTemplate(($event.target as HTMLSelectElement).value)"
+        @update:model-value="devices.selectTemplate($event)"
       >
-        <option v-if="!devices.templates.length" value="">暂无设备类型</option>
-        <option v-for="template in devices.templates" :key="template.id" :value="template.id">
-          {{ template.name }}
-        </option>
-      </select>
+        <el-option v-if="!devices.templates.length" value="" label="暂无设备类型" />
+        <el-option
+          v-for="template in devices.templates"
+          :key="template.id"
+          :value="template.id"
+          :label="template.name"
+        />
+      </UiSelect>
       <span />
       <button class="s-btn s-btn--sm manage" @click="shell.managingDeviceTypes = true">管理设备类型</button>
       <label>编号前缀</label>

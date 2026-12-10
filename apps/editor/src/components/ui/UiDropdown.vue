@@ -11,35 +11,35 @@ import UiMenu from './UiMenu.vue'
  *     <template #default="{ toggle }"><button @click="toggle">更多</button></template>
  *   </UiDropdown>
  */
-const props = withDefaults(
-  defineProps<{ sections: MenuSections; align?: 'start' | 'end'; width?: number; testid?: string }>(),
-  { align: 'start', width: 200, testid: undefined },
-)
+withDefaults(defineProps<{ sections: MenuSections; align?: 'start' | 'end'; width?: number; testid?: string }>(), {
+  align: 'start',
+  width: 200,
+  testid: undefined,
+})
 const root = ref<HTMLElement>()
 const open = ref(false)
-const at = ref({ x: 0, y: 0 })
-
 function toggle(): void {
-  if (open.value) return void (open.value = false)
-  const rect = root.value!.getBoundingClientRect()
-  at.value = { x: props.align === 'end' ? rect.right - props.width : rect.left, y: rect.bottom + 4 }
-  open.value = true
+  open.value = !open.value
 }
 </script>
 
 <template>
   <span ref="root" class="ui-dropdown">
     <slot :open="open" :toggle="toggle" />
-    <UiMenu
+    <el-popover
       v-if="open"
-      :sections="sections"
-      :x="at.x"
-      :y="at.y"
+      virtual-triggering
+      :virtual-ref="root"
+      :visible="open"
       :width="width"
-      :testid="testid"
-      :anchor="root"
-      @close="open = false"
-    />
+      :placement="align === 'end' ? 'bottom-end' : 'bottom-start'"
+      :fallback-placements="[align === 'end' ? 'top-end' : 'top-start']"
+      :offset="9"
+      show-arrow
+      popper-class="s-select-popup s-menu-popup"
+    >
+      <UiMenu :sections="sections" :testid="testid" :anchor="root" @close="open = false" />
+    </el-popover>
   </span>
 </template>
 

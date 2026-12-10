@@ -2,6 +2,7 @@
 import { Pencil, Plus, Trash2 } from 'lucide-vue-next'
 import { ref } from 'vue'
 import { newId, type DeviceTemplate } from '@twin-studio/core'
+import UiSelect from '@/components/ui/UiSelect.vue'
 import { confirmAction } from '@/components/ui/confirm'
 import { useSession } from '@/studio/context'
 import { useShell } from '@/studio/shell'
@@ -108,11 +109,15 @@ async function remove(type: DeviceTemplate): Promise<void> {
             maxlength="80"
             required
           />
-          <select v-model="variable.dataType" class="s-select" aria-label="变量类型">
-            <option value="number">数值</option>
-            <option value="boolean">布尔</option>
-            <option value="string">文本</option>
-          </select>
+          <UiSelect
+            :model-value="variable.dataType"
+            aria-label="变量类型"
+            @update:model-value="variable.dataType = $event as typeof variable.dataType"
+          >
+            <el-option value="number" label="数值" />
+            <el-option value="boolean" label="布尔" />
+            <el-option value="string" label="文本" />
+          </UiSelect>
           <input v-model="variable.unit" class="s-input" aria-label="变量单位" placeholder="单位" maxlength="20" />
           <button type="button" class="s-icon-btn" title="删除变量" @click="draft.variables.splice(index, 1)">
             <Trash2 :size="13" />

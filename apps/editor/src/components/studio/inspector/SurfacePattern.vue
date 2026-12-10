@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { SurfacePatternV2 } from '@twin-studio/core'
+import UiSelect from '@/components/ui/UiSelect.vue'
 import UiColor from '@/components/ui/UiColor.vue'
 import UiNumber from '@/components/ui/UiNumber.vue'
 import UiRow from '@/components/ui/UiRow.vue'
@@ -25,15 +26,10 @@ function choose(value: string): void {
 
 <template>
   <UiRow label="表面图案" hint="地面、道路、草坪、水面等；颜色为底色">
-    <select
-      class="s-select"
-      :value="pattern?.kind ?? ''"
-      data-testid="surface-pattern"
-      @change="choose(($event.target as HTMLSelectElement).value)"
-    >
-      <option value="">无</option>
-      <option v-for="kind in kinds" :key="kind.value" :value="kind.value">{{ kind.label }}</option>
-    </select>
+    <UiSelect :model-value="pattern?.kind ?? ''" data-testid="surface-pattern" @update:model-value="choose($event)">
+      <el-option value="" label="无" />
+      <el-option v-for="kind in kinds" :key="kind.value" :value="kind.value" :label="kind.label" />
+    </UiSelect>
   </UiRow>
   <template v-if="pattern">
     <UiRow label="图案颜色">

@@ -16,6 +16,7 @@ import {
   type SourceMapping,
   type WebSocketDataSourceConfig,
 } from '@twin-studio/core'
+import UiSelect from '@/components/ui/UiSelect.vue'
 import UiRow from '@/components/ui/UiRow.vue'
 import UiSection from '@/components/ui/UiSection.vue'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
@@ -79,14 +80,13 @@ function setField(key: string, field: string): void {
       />
     </UiRow>
     <UiRow label="数据格式">
-      <select
-        class="s-select"
-        :value="format"
+      <UiSelect
+        :model-value="format"
         data-testid="source-format"
-        @change="setMapping({ format: ($event.target as HTMLSelectElement).value as SourceMapping['format'] })"
+        @update:model-value="setMapping({ format: $event as SourceMapping['format'] })"
       >
-        <option v-for="item in formats" :key="item.value" :value="item.value">{{ item.label }}</option>
-      </select>
+        <el-option v-for="item in formats" :key="item.value" :value="item.value" :label="item.label" />
+      </UiSelect>
     </UiRow>
     <p class="parsing__example s-mono">{{ example }}</p>
 

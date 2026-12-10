@@ -238,7 +238,6 @@
 }
 
 .s-input,
-.s-select,
 .s-textarea,
 .s-field-shell {
   min-width: 0;
@@ -254,7 +253,7 @@
     box-shadow 120ms ease;
 }
 
-:is(.s-input, .s-select, .s-textarea) {
+:is(.s-input, .s-textarea) {
   width: 100%;
   padding-inline: 9px;
   outline: none;
@@ -269,89 +268,64 @@
   resize: vertical;
 }
 
-.s-select {
-  appearance: none;
-  padding-inline-end: 25px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M1 3.5h10L6 9z' fill='%23748692'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 8px center;
-  text-overflow: ellipsis;
-  cursor: pointer;
+.s-select.el-select {
+  min-width: 0;
+  height: 30px;
+  --el-select-border-color-hover: var(--s-line-strong);
+  --el-select-input-focus-border-color: var(--s-accent);
 }
-
-.s-select option {
-  background-color: var(--s-panel);
-  color: var(--s-fg);
+.s-select .el-select__wrapper {
+  height: 100%;
+  min-height: 0;
+  padding: 0 8px;
+  gap: 4px;
+  border-radius: 6px;
+  background: var(--s-field);
+  box-shadow:
+    inset 0 0 0 1px var(--s-field-border),
+    var(--s-field-shadow);
+  font-size: 12px;
 }
-
-/* On browsers with customizable native selects, style the open list as well as its trigger. */
-@supports (appearance: base-select) and selector(::picker(select)) {
-  .s-select,
-  .s-select::picker(select) {
-    appearance: base-select;
-  }
-  .s-select {
-    position: relative;
-    background-image: none;
-    align-items: center;
-    overflow: hidden;
-    white-space: nowrap;
-  }
-  .s-select::picker-icon {
-    content: '';
-    display: block;
-    position: absolute;
-    inset-inline-end: 7px;
-    top: 50%;
-    translate: 0 -50%;
-    width: 9px;
-    height: 6px;
-    background-color: var(--s-fg-2);
-    clip-path: polygon(0 0, 100% 0, 50% 100%);
-  }
-  .s-select:open::picker-icon {
-    rotate: 180deg;
-  }
-  .s-select:not([multiple]) option::checkmark {
-    display: none;
-  }
-  .s-select::picker(select) {
-    max-height: min(320px, 50vh);
-    margin-block: 4px;
-    padding: 4px;
-    border: 1px solid var(--s-field-border);
-    border-radius: 8px;
-    background: var(--s-panel);
-    box-shadow: var(--s-shadow);
-    color: var(--s-fg);
-    overflow-y: auto;
-  }
-  .s-select option {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 30px;
-    padding: 5px 9px;
-    border-radius: 4px;
-    font: 12px/1.5 var(--s-font);
-    overflow-wrap: anywhere;
-  }
-  .s-select option:checked {
-    background: var(--s-accent-soft);
-    color: var(--s-accent-2);
-    font-weight: 600;
-  }
-  .s-select option:is(:hover, :focus-visible):not(:disabled) {
-    outline: 1px solid var(--s-accent-line);
-    outline-offset: -1px;
-    background: var(--s-hover);
-  }
+.s-select .el-select__wrapper.is-focused {
+  box-shadow:
+    inset 0 0 0 1px var(--s-accent),
+    0 0 0 2px var(--s-field-ring);
 }
-
-:is(.s-input, .s-select, .s-textarea, .s-field-shell):hover {
+.s-select .el-select__wrapper.is-disabled {
+  background: var(--s-panel-2);
+}
+.s-select-popup.el-popper.is-light,
+.s-select-popup.el-popper.is-light .el-popper__arrow::before {
+  background: var(--s-panel);
+  border-color: var(--s-field-border);
+}
+.s-select-popup.el-popper {
+  max-width: calc(100vw - 16px);
+  border-radius: 8px;
+  box-shadow: var(--s-shadow);
+}
+.s-menu-popup.el-popover.el-popper {
+  padding: 0;
+  min-width: 0;
+}
+.s-select-popup .el-select-dropdown__list {
+  padding: 4px;
+}
+.s-select-popup .el-select-dropdown__item {
+  padding: 0 9px;
+  height: 30px;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 30px;
+}
+.s-select-popup .el-select-dropdown__item.is-selected {
+  background: var(--s-accent-soft);
+  color: var(--s-accent-2);
+}
+:is(.s-input, .s-textarea, .s-field-shell):hover {
   border-color: var(--s-line-strong);
 }
-:is(.s-input, .s-select, .s-textarea):focus,
+:is(.s-input, .s-textarea):focus,
 .s-field-shell:focus-within {
   border-color: var(--s-accent);
   box-shadow: 0 0 0 2px var(--s-field-ring);
@@ -360,7 +334,7 @@
 .s-field-shell input::placeholder {
   color: var(--s-fg-3);
 }
-:is(.s-input, .s-select, .s-textarea):disabled,
+:is(.s-input, .s-textarea):disabled,
 .s-field-shell.is-disabled {
   border-color: var(--s-line);
   background-color: var(--s-panel-2);

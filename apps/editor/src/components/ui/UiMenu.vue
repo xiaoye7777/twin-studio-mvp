@@ -10,20 +10,21 @@ import type { MenuItem, MenuSections } from './menu'
 const props = withDefaults(
   defineProps<{
     sections: MenuSections
-    x: number
-    y: number
+    x?: number
+    y?: number
     width?: number
     testid?: string
     /** The button that opened the menu: clicks on it toggle, not close-then-reopen. */
     anchor?: HTMLElement | null
   }>(),
-  { width: 200, testid: undefined, anchor: null },
+  { x: 0, y: 0, width: 200, testid: undefined, anchor: null },
 )
 const emit = defineEmits<{ close: [] }>()
 const element = ref<HTMLElement>()
 const groups = computed(() => props.sections.filter(section => section.length))
 
 const position = computed(() => {
+  if (props.anchor) return undefined
   const rows = groups.value.flat().length
   const height = rows * 28 + groups.value.length * 9 + 8
   return {
@@ -41,7 +42,10 @@ function run(item: MenuItem): void {
 }
 
 function dismiss(event: Event): void {
-  if (event instanceof KeyboardEvent && event.key !== 'Escape') return
+  if (event instanceof KeyboardEvent) {
+    if (event.key === 'Escape') emit('close')
+    return
+  }
   const target = event.target instanceof Node ? event.target : null
   if (target && (element.value?.contains(target) || props.anchor?.contains(target))) return
   emit('close')
@@ -49,8 +53,7 @@ function dismiss(event: Event): void {
 const close = () => emit('close')
 const events = ['pointerdown', 'keydown', 'wheel'] as const
 onMounted(() => {
-  // After the click that opened the menu, which must not close it again.
-  setTimeout(() => events.forEach(type => window.addEventListener(type, dismiss, true)))
+  events.forEach(type => window.addEventListener(type, dismiss, true))
   window.addEventListener('blur', close)
 })
 onBeforeUnmount(() => {
@@ -60,8 +63,16 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <Teleport to="body">
-    <div ref="element" class="ui-menu" :style="position" :data-testid="testid" role="menu" @contextmenu.prevent>
+  <Teleport to="body" :disabled="!!anchor">
+    <div
+      ref="element"
+      class="ui-menu"
+      :class="{ embedded: anchor }"
+      :style="position"
+      :data-testid="testid"
+      role="menu"
+      @contextmenu.prevent
+    >
       <template v-for="(section, index) in groups" :key="index">
         <div v-if="index > 0" class="ui-menu__sep" />
         <button
@@ -98,6 +109,13 @@ onBeforeUnmount(() => {
   box-shadow: var(--s-shadow);
   backdrop-filter: blur(10px);
   font-family: var(--s-font);
+}
+.ui-menu.embedded {
+  position: static;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
 }
 .ui-menu__item {
   display: flex;
