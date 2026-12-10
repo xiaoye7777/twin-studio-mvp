@@ -297,7 +297,6 @@
 .s-select .el-select__caret:has(.lucide-chevron-down) {
   font-size: 12px;
   color: #788896;
-  transform: none;
 }
 .s-select .lucide-chevron-down {
   stroke-width: 3.2;
