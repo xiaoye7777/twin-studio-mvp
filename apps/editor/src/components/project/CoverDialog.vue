@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ElMessage } from 'element-plus'
-import { ImagePlus } from 'lucide-vue-next'
+import FileDropZone from '@/components/ui/FileDropZone.vue'
 import { onBeforeUnmount, ref } from 'vue'
 import type { ProjectInfo } from '@/api/adapter'
 import { useProjectStore } from '@/stores/project'
@@ -8,7 +8,6 @@ import { useProjectStore } from '@/stores/project'
 const props = defineProps<{ project: ProjectInfo }>()
 const emit = defineEmits<{ close: [] }>()
 const store = useProjectStore()
-const input = ref<HTMLInputElement>()
 const image = ref<Blob | null>(null)
 const preview = ref('')
 const error = ref('')
@@ -53,11 +52,8 @@ async function prepareCover(file: File): Promise<Blob> {
   return result
 }
 
-async function select(event: Event): Promise<void> {
-  const field = event.target as HTMLInputElement
-  const file = field.files?.[0]
+async function select([file]: File[]): Promise<void> {
   if (!file) return
-  field.value = ''
   const request = ++generation
   clearPreview()
   error.value = ''
@@ -94,7 +90,8 @@ async function save(): Promise<void> {
   <el-dialog
     :model-value="true"
     title="更改封面"
-    width="min(440px, 92vw)"
+    width="480px"
+    align-center
     append-to-body
     class="studio-dialog"
     :show-close="!saving"
@@ -102,24 +99,20 @@ async function save(): Promise<void> {
     :close-on-press-escape="!saving"
     @close="emit('close')"
   >
-    <div class="cover-preview">
-      <img v-if="preview || project.coverUrl" :src="preview || project.coverUrl!" :alt="project.name + '的封面预览'" />
-      <ImagePlus v-else :size="32" aria-hidden="true" />
-    </div>
-    <div class="picker">
-      <button type="button" class="s-btn" :disabled="saving" @click="input?.click()">
-        <ImagePlus :size="14" />选择图片
-      </button>
-      <span class="s-hint">{{ preparing ? '正在生成预览…' : '支持 JPG、PNG、WebP' }}</span>
-      <input
-        ref="input"
-        type="file"
-        hidden
-        accept="image/jpeg,image/png,image/webp"
-        aria-label="选择封面图片"
-        @change="select"
-      />
-    </div>
+    <p class="cover-caption">
+      <strong>{{ project.name }}</strong
+      ><span>16:9</span>
+    </p>
+    <FileDropZone
+      accept="image/jpeg,image/png,image/webp"
+      :label="preparing ? '正在生成预览…' : preview || project.coverUrl ? '替换图片' : '选择封面图片'"
+      hint="拖入 JPG、PNG 或 WebP 图片"
+      :preview="preview || project.coverUrl || undefined"
+      :alt="project.name + '的封面预览'"
+      input-label="选择封面图片"
+      :disabled="saving"
+      @select="select"
+    />
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <template #footer>
       <button class="s-btn" :disabled="saving" @click="emit('close')">取消</button>
@@ -131,28 +124,20 @@ async function save(): Promise<void> {
 </template>
 
 <style scoped>
-.cover-preview {
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  aspect-ratio: 16 / 9;
-  border-radius: 6px;
-  background: var(--s-panel-2);
-  color: var(--s-fg-3);
-}
-.cover-preview img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.picker {
+.cover-caption {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 12px;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 12px;
+  color: var(--s-fg-2);
+}
+.cover-caption span {
+  flex: none;
+  font: 12px var(--s-mono);
 }
 .error {
-  margin-bottom: 0;
+  margin-top: 12px;
   color: var(--s-danger);
 }
 </style>

@@ -15,6 +15,7 @@ export async function confirmAction(
       customClass: 'studio-dialog',
       confirmButtonText: options.confirm ?? '确定',
       cancelButtonText: '取消',
+      confirmButtonClass: options.danger ? 'dialog-danger' : undefined,
     })
     return true
   } catch {

@@ -51,7 +51,7 @@ function run(): void {
 </script>
 
 <template>
-  <el-dialog v-model="visible" title="批量绑定设备" width="440px" append-to-body class="studio-dialog">
+  <el-dialog v-model="visible" title="批量绑定设备" width="440px" align-center append-to-body class="studio-dialog">
     <div class="form">
       <label>设备类型</label>
       <select

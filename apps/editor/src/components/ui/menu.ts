@@ -11,7 +11,7 @@ export interface MenuItem {
   /** Red text: deleting and the like. */
   danger?: boolean
   disabled?: boolean
-  /** A tick in front (on/off options). */
+  /** Selected state for mutually exclusive choices. */
   checked?: boolean
   testid?: string
 }

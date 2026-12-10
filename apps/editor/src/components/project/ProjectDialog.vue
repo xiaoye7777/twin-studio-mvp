@@ -45,6 +45,7 @@ function submit(): void {
     :model-value="modelValue"
     :title="title"
     width="420px"
+    align-center
     append-to-body
     class="studio-dialog"
     @update:model-value="emit('update:modelValue', $event)"
@@ -64,13 +65,13 @@ function submit(): void {
       <small v-if="error" class="field__error">{{ error }}</small>
     </label>
     <label class="field">
-      <span>描述</span>
+      <span>描述 <small>选填</small></span>
       <textarea
         v-model="description"
         class="s-textarea"
         rows="3"
         maxlength="200"
-        placeholder="选填：这个场景是做什么的"
+        placeholder="简要描述这个场景的用途"
         data-testid="project-description-input"
       />
     </label>
@@ -90,12 +91,20 @@ function submit(): void {
   gap: 6px;
   color: var(--s-fg-2);
   font-size: 12px;
+  font-weight: 550;
 }
-.field {
-  margin-top: 8px;
+.field small {
+  font-weight: 400;
+}
+.field span small {
+  margin-left: 4px;
+  color: var(--s-fg-3);
+}
+.field :is(input, textarea) {
+  font-weight: 400;
 }
 .field + .field {
-  margin-top: 14px;
+  margin-top: 16px;
 }
 .field .s-input {
   height: 35px;

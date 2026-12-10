@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ElMessage } from 'element-plus'
-import { Box, FilePlus2, X } from 'lucide-vue-next'
+import { Box, X } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, reactive, ref } from 'vue'
+import FileDropZone from '@/components/ui/FileDropZone.vue'
 import { useAssetStore } from '@/stores/assets'
 
 interface Entry {
@@ -17,7 +18,6 @@ interface Entry {
 
 const emit = defineEmits<{ close: [] }>()
 const store = useAssetStore()
-const input = ref<HTMLInputElement>()
 const entries = ref<Entry[]>([])
 const busy = ref(false)
 const error = ref('')
@@ -64,9 +64,8 @@ async function prepare(row: Entry): Promise<void> {
   }
 }
 
-function select(event: Event): void {
-  const field = event.target as HTMLInputElement
-  for (const file of field.files ?? []) {
+function select(files: File[]): void {
+  for (const file of files) {
     const row = reactive<Entry>({
       id: nextId++,
       file,
@@ -80,7 +79,6 @@ function select(event: Event): void {
     entries.value.push(row)
     void prepare(row)
   }
-  field.value = ''
   error.value = ''
 }
 
@@ -107,7 +105,8 @@ async function upload(): Promise<void> {
   <el-dialog
     :model-value="true"
     title="上传模型"
-    width="min(500px, 94vw)"
+    width="520px"
+    align-center
     append-to-body
     class="studio-dialog"
     :show-close="!busy"
@@ -115,12 +114,19 @@ async function upload(): Promise<void> {
     :close-on-click-modal="!busy"
     @close="emit('close')"
   >
-    <button type="button" class="s-btn" :disabled="busy" @click="input?.click()">
-      <FilePlus2 :size="14" />选择 GLB 文件
-    </button>
-    <span class="s-hint limit">单个文件最大 128 MiB</span>
-    <input ref="input" type="file" accept=".glb" multiple hidden data-testid="upload-input" @change="select" />
-    <div class="files">
+    <FileDropZone
+      accept=".glb"
+      label="选择 GLB 文件"
+      hint="支持拖入多个模型，单个最大 128 MiB"
+      multiple
+      :disabled="busy"
+      testid="upload-input"
+      @select="select"
+    />
+    <div v-if="entries.length" class="files">
+      <p class="queue-title">
+        待上传模型 <span>{{ entries.length }}</span>
+      </p>
       <div v-for="row in entries" :key="row.id" class="file">
         <div class="preview"><img v-if="row.preview" :src="row.preview" alt="模型预览" /><Box v-else :size="24" /></div>
         <div class="details">
@@ -144,30 +150,39 @@ async function upload(): Promise<void> {
 </template>
 
 <style scoped>
-.limit {
-  margin-left: 8px;
-}
 .files {
-  max-height: 48vh;
-  overflow: auto;
+  margin-top: 20px;
+}
+.queue-title {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--s-fg);
+}
+.queue-title span {
+  margin-inline-start: 4px;
+  color: var(--s-fg-3);
+  font-variant-numeric: tabular-nums;
 }
 .file {
   display: flex;
   align-items: center;
-  gap: 10px;
-  border-top: 1px solid var(--s-line);
-  margin-top: 12px;
-  padding-top: 12px;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 12px;
+  background: var(--s-panel-2);
+  border: 1px solid var(--s-line);
+  border-radius: 9px;
 }
 .preview {
   flex: none;
-  width: 76px;
-  aspect-ratio: 1.4;
+  width: clamp(44px, 10vw, 66px);
+  aspect-ratio: 1;
   display: grid;
   place-items: center;
-  background: var(--s-panel-2);
+  background: var(--s-panel);
+  border-radius: 7px;
   color: var(--s-fg-3);
-  border-radius: 6px;
 }
 .preview img {
   width: 100%;
@@ -180,7 +195,7 @@ async function upload(): Promise<void> {
 }
 .details small {
   display: block;
-  color: var(--s-fg-3);
+  color: var(--s-fg-2);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -188,8 +203,9 @@ async function upload(): Promise<void> {
 .details label {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin: 4px 0;
+  gap: 7px;
+  margin-top: 5px;
+  font-size: 12px;
   white-space: nowrap;
 }
 .error {

@@ -43,8 +43,11 @@ async function remove(type: DeviceTemplate): Promise<void> {
 <template>
   <el-dialog
     v-model="shell.managingDeviceTypes"
-    title="管理设备类型"
+    :title="
+      draft ? (devices.templates.some(type => type.id === draft?.id) ? '编辑设备类型' : '添加设备类型') : '管理设备类型'
+    "
     width="min(580px, 92vw)"
+    align-center
     append-to-body
     class="studio-dialog"
     :close-on-click-modal="false"
@@ -145,7 +148,7 @@ async function remove(type: DeviceTemplate): Promise<void> {
   overflow-y: auto;
 }
 .type-row {
-  padding: 6px 0;
+  padding: 10px 2px;
   border-bottom: 1px solid var(--s-line);
 }
 .type-row > div {
@@ -176,5 +179,22 @@ label {
 }
 .error {
   color: var(--s-danger);
+}
+@media (max-width: 480px) {
+  .variable-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    padding-block: 8px;
+    border-top: 1px solid var(--s-line);
+  }
+  .variable-row > :nth-child(3) {
+    grid-row: 2;
+  }
+  .variable-row > :nth-child(4) {
+    grid-area: 2 / 2;
+  }
+  .variable-row > button {
+    grid-area: 1 / 3 / 3 / 4;
+    align-self: center;
+  }
 }
 </style>

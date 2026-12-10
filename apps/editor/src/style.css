@@ -61,29 +61,93 @@ input {
   font-weight: 600;
 }
 
-.el-dialog {
-  --el-dialog-bg-color: var(--s-panel);
+/* Form dialogs and message boxes share a frame, a scrollable body and a stable action row. */
+.studio-dialog:is(.el-dialog, .el-message-box) {
+  --dialog-gutter: clamp(16px, 4vw, 24px);
+  display: flex;
+  flex-direction: column;
+  max-width: calc(100vw - 28px);
+  max-height: calc(100dvh - 32px);
+  overflow: hidden;
+  padding: 0;
   border: 1px solid var(--s-line-2);
-  border-radius: 8px;
+  border-radius: 15px;
+  background: var(--s-panel);
   box-shadow: var(--s-shadow-lg);
+  color: var(--s-fg);
 }
-
-.el-dialog__header {
-  padding-bottom: 12px;
+.el-message-box.studio-dialog {
+  display: inline-flex;
+  width: min(420px, 100%);
+}
+.studio-dialog :is(.el-dialog__header, .el-message-box__header) {
+  position: relative;
+  flex: none;
+  padding: 19px 60px 16px var(--dialog-gutter);
   border-bottom: 1px solid var(--s-line);
 }
-
-.el-dialog__title {
+.studio-dialog :is(.el-dialog__title, .el-message-box__title) {
   color: var(--s-fg);
+  font: 650 17px/1.45 var(--s-font);
+}
+.studio-dialog :is(.el-dialog__headerbtn, .el-message-box__headerbtn) {
+  display: grid;
+  place-items: center;
+  top: 14px;
+  right: 14px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--s-fg-2);
+}
+.studio-dialog :is(.el-dialog__headerbtn, .el-message-box__headerbtn):hover {
+  background: var(--s-hover);
+}
+.studio-dialog :is(.el-dialog__body, .el-message-box__content) {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 20px var(--dialog-gutter);
+  color: var(--s-fg-2);
   font-size: 13px;
-  font-weight: 600;
+  line-height: 1.6;
 }
-
-.el-dialog__footer {
-  padding-top: 12px;
+.studio-dialog :is(.el-dialog__footer, .el-message-box__btns) {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 13px var(--dialog-gutter);
   border-top: 1px solid var(--s-line);
+  background: color-mix(in srgb, var(--s-panel-2) 65%, var(--s-panel));
 }
-
+.studio-dialog :is(.el-dialog__footer .s-btn, .el-message-box__btns .el-button) {
+  height: 34px;
+  min-width: 64px;
+  margin: 0;
+  padding: 0 14px;
+  border-radius: 7px;
+  font-size: 13px;
+}
+.studio-dialog .el-input__wrapper {
+  min-height: 35px;
+  border-radius: 6px;
+  background: var(--s-field);
+}
+.studio-dialog .el-dialog__body :is(.s-input, .s-select, .s-field-shell) {
+  height: 34px;
+}
+.studio-dialog .el-button.dialog-danger {
+  --el-button-bg-color: var(--s-danger);
+  --el-button-border-color: var(--s-danger);
+  --el-button-hover-bg-color: color-mix(in srgb, var(--s-danger) 85%, black);
+  --el-button-hover-border-color: var(--el-button-hover-bg-color);
+  --el-button-text-color: var(--s-panel);
+  --el-button-hover-text-color: var(--s-panel);
+}
 .el-drawer {
   --el-drawer-bg-color: var(--s-panel);
   border-left: 1px solid var(--s-line-2);
@@ -101,11 +165,6 @@ input {
 
 .el-drawer__body {
   padding: 14px 16px;
-}
-
-.el-message-box {
-  --el-messagebox-border-radius: 8px;
-  border: 1px solid var(--s-line-2);
 }
 
 .el-tooltip__popper.is-dark {
