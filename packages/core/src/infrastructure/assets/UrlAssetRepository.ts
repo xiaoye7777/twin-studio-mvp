@@ -3,6 +3,7 @@
  * 宿主返回 URL 时这里去下载；返回 Blob 时直接用（需要带登录信息下载时，宿主自己下载好再给）。
  */
 import type { AssetMetadata, AssetRecord, AssetRepository, AssetType } from './AssetRepository'
+import { downloadAssetBlob } from './downloadAssetBlob'
 
 /** 资源 ID → 文件。 */
 export type AssetResolver = (assetId: string) => string | Blob | Promise<string | Blob>
@@ -27,7 +28,7 @@ export class UrlAssetRepository implements AssetRepository {
 
   private async fetchRecord(assetId: string): Promise<AssetRecord> {
     const source = await this.resolve(assetId)
-    const blob = typeof source === 'string' ? await this.download(assetId, source) : source
+    const blob = typeof source === 'string' ? await downloadAssetBlob(source, this.options.signal, assetId) : source
     return {
       id: assetId,
       fingerprint: assetId,
@@ -39,12 +40,6 @@ export class UrlAssetRepository implements AssetRepository {
       createdAt: '',
       assetType: this.options.typeOf?.(assetId) ?? 'model',
     }
-  }
-
-  private async download(assetId: string, url: string): Promise<Blob> {
-    const response = await fetch(url, { signal: this.options.signal })
-    if (!response.ok) throw new Error(`资源 ${assetId} 下载失败（HTTP ${response.status}）`)
-    return response.blob()
   }
 
   saveFile(): Promise<AssetRecord> {

@@ -17,6 +17,7 @@ export * from './runtime/interactions/InteractionRuntime'
 export * from './contract/viewerContract'
 
 export * from './infrastructure/assets/AssetRepository'
+export * from './infrastructure/assets/downloadAssetBlob'
 export * from './infrastructure/assets/UrlAssetRepository'
 export * from './infrastructure/assets/sceneAssetDownloads'
 export * from './infrastructure/scenes/SceneRepository'

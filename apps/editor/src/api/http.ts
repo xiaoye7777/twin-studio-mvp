@@ -1,3 +1,4 @@
+import { downloadAssetBlob } from '@twin-studio/core'
 import { adapter, type ApiResult } from './adapter'
 
 /** 后端返回的错误；msg 可以直接显示给用户。 */
@@ -28,11 +29,9 @@ export async function request(path: string, init: RequestInit & { json?: unknown
   return result.data
 }
 
-/** 下载文件内容。 */
-export async function download(path: string): Promise<Blob> {
-  const response = await fetch(`${adapter.base}${path}`)
-  if (!response.ok) throw new Error(`下载失败（HTTP ${response.status}）`)
-  return response.blob()
+/** 对象存储的预签名地址直接使用，业务接口的相对路径才需要拼接前缀。 */
+export function download(path: string): Promise<Blob> {
+  return downloadAssetBlob(/^https?:\/\//i.test(path) ? path : `${adapter.base}${path}`)
 }
 
 /** 接口地址的完整 URL（给 <img> 这类直接用）。 */
