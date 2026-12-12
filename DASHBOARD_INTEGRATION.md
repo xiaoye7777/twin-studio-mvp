@@ -1,6 +1,6 @@
 # 数据大屏接入 Twin Studio 3D 场景
 
-给在**数据大屏仓库**工作的 GLM 5.4。本文对应 `@twin-studio/viewer@0.14.0`、Vue 3 和 v2 场景文档。交付目标是让用户能在大屏看到已保存的场景、点击箱子查看数据、从设备列表聚焦箱子，以及选择镜头切换视角。
+给在**数据大屏仓库**工作的 GLM 5.4。本文对应 `@twin-studio/viewer@0.14.1`、Vue 3 和 v2 场景文档。交付目标是让用户能在大屏看到已保存的场景、点击箱子查看数据、从设备列表聚焦箱子，以及选择镜头切换视角。
 
 **最小接入只有一行：** `<TwinSceneViewer :scene="sceneDocument" />`。大屏负责选择项目、读取场景和展示业务界面。Viewer 负责模型 ID 去重、批量取下载地址、从对象存储下载文件、渲染场景，以及运行场景里保存的数据源与交互规则。
 
@@ -16,12 +16,14 @@ mkdir -p release
 (cd packages/viewer && npm pack --pack-destination ../../release)
 ```
 
-- 将 `release/twin-studio-viewer-0.14.0.tgz` 交给大屏同事。以下命令在**大屏前端项目**执行，假设收到的包已放入项目的 `vendor/`。使用项目现有的 Vue 3.5（兼容范围 `^3.5.0`），Three.js 版本为 `0.184.0`。团队或 CI 通过同一份包或内网制品库安装。
+- 将 `release/twin-studio-viewer-0.14.1.tgz` 交给大屏同事。以下命令在**大屏前端项目**执行，假设收到的包已放入项目的 `vendor/`。使用项目现有的 Vue 3.5（兼容范围 `^3.5.0`），Three.js 版本为 `0.184.0`。团队或 CI 通过同一份包或内网制品库安装。
 
 ```sh
-pnpm add ./vendor/twin-studio-viewer-0.14.0.tgz three@0.184.0
+pnpm add ./vendor/twin-studio-viewer-0.14.1.tgz three@0.184.0
 pnpm list @twin-studio/viewer vue three --depth=0
 ```
+
+Viewer 0.14.1 默认根据本机性能自动调整画质。大屏无需传参，已显式传入 `quality="high"` 的页面可移除该属性以启用自动模式。
 
 ## 2. 从大屏选项目，到 Viewer 显示场景
 

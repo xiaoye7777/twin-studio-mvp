@@ -412,7 +412,7 @@ export const TwinSceneViewer: DefineComponent<
     onTargetClick?: (event: ViewerTargetClick) => void
     onLoaded?: (info: ViewerLoadedEvent) => void
     onError?: (message: string) => void
-    /** Legacy quality preference; rendering is always high quality. */
+    /** Defaults to auto. Set low, medium or high to use a fixed quality tier. */
     quality?: ViewerQuality
     /** Show the scene's info panels. Default true; hosts with their own UI can turn it off. */
     panels?: boolean

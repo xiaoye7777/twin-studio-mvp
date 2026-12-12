@@ -8,6 +8,8 @@ import {
   createEmptyDocument,
   createTwinState,
   type DocumentChange,
+  type EngineStats,
+  type QualitySetting,
   DocumentStore,
   isLockedOrHidden,
   loadSceneDocument,
@@ -79,6 +81,7 @@ export class EditorSession {
   readonly twin = reactive(createTwinState())
   readonly ui = reactive({
     ready: false,
+    stats: { fps: 0, quality: 'medium', setting: 'auto', pixelRatio: 1, drawCalls: 0, triangles: 0 } as EngineStats,
     coverBookmarkId: null as string | null,
     settingCover: false,
     error: '',
@@ -127,6 +130,7 @@ export class EditorSession {
   private readonly dataRuntime: TwinDataRuntime
   private readonly panelLayer: PanelLayer
   private previewInteractions: InteractionRuntime | null = null
+  private readonly statsTimer: ReturnType<typeof setInterval>
   private gizmoIds: string[] = []
   /** 已关闭：异步工作（截图、悬停检测）看到它就停止。 */
   disposed = false
@@ -168,9 +172,18 @@ export class EditorSession {
     this.store.subscribe(change => this.onDocumentChange(change))
     this.drawing = new ViewportDrawing(this)
     this.pointer = new ViewportPointer(this)
+    this.ui.stats = this.engine.getStats()
+    this.statsTimer = setInterval(() => {
+      this.ui.stats = this.engine.getStats()
+    }, 1000)
   }
 
   // ================================================================ 生命周期
+
+  setQuality(quality: QualitySetting): void {
+    this.engine.setQuality(quality)
+    this.ui.stats = this.engine.getStats()
+  }
 
   async open(): Promise<void> {
     try {
@@ -196,6 +209,7 @@ export class EditorSession {
   dispose(): void {
     if (this.disposed) return
     this.disposed = true
+    clearInterval(this.statsTimer)
     this.pointer.dispose()
     this.drawing.dispose()
     this.exitPreview()

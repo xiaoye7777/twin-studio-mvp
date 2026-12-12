@@ -16,6 +16,7 @@ defineExpose({ canvas })
 
 const session = computed(() => sessionRef.value)
 const ui = computed(() => sessionRef.value?.ui ?? null)
+const nodeCount = computed(() => sessionRef.value?.doc.value.nodes.length ?? 0)
 const editing = computed(() => ui.value?.mode === 'edit')
 const tools: Array<{ id: EditorTool; icon: unknown; label: string; key: string }> = [
   { id: 'select', icon: MousePointer2, label: '选择', key: 'Q' },
@@ -29,6 +30,17 @@ const drawingTools = [
   { id: 'distance', icon: Ruler, label: '测距' },
 ] as const satisfies ReadonlyArray<{ id: DrawingTool; icon: unknown; label: string }>
 const placingGroup = computed(() => (ui.value?.placing ? session.value?.node(ui.value.placing) : null))
+
+const qualityLabel = computed(() => {
+  const stats = ui.value?.stats
+  if (!stats) return ''
+  const names = { low: '流畅', medium: '均衡', high: '高清' } as const
+  return `${stats.setting === 'auto' ? '自动 · ' : ''}${names[stats.quality]}`
+})
+
+function triangles(count: number): string {
+  return count >= 1e6 ? `${(count / 1e6).toFixed(1)}M` : count >= 1e3 ? `${(count / 1e3).toFixed(0)}K` : String(count)
+}
 
 function onDragOver(event: DragEvent): void {
   if (!event.dataTransfer?.types.includes(ASSET_DRAG_MIME) || !editing.value) return
@@ -152,6 +164,13 @@ function onDrop(event: DragEvent): void {
       </div>
       <div v-if="placingGroup" class="viewport__hint s-float" data-testid="placing-hint">
         往「{{ placingGroup.name }}」添加面板：在场景里单击放置 · <span class="s-kbd">Esc</span> 或右键结束
+      </div>
+
+      <div class="viewport__stats" data-testid="viewport-stats">
+        <span>{{ nodeCount }} 个对象</span>
+        <span>{{ triangles(ui.stats.triangles) }} 三角面</span>
+        <span :class="{ 'is-low': ui.stats.fps < 30 }">{{ ui.stats.fps }} FPS</span>
+        <span>{{ qualityLabel }}</span>
       </div>
 
       <ViewportMenu />
@@ -292,9 +311,26 @@ function onDrop(event: DragEvent): void {
     transform: rotate(360deg);
   }
 }
-.viewport__warning {
+.viewport__stats {
   position: absolute;
   bottom: 10px;
+  left: 10px;
+  display: flex;
+  gap: 10px;
+  padding: 4px 9px;
+  border-radius: 5px;
+  background: var(--s-float);
+  color: var(--s-fg-2);
+  font-family: var(--s-mono);
+  font-size: 10.5px;
+  pointer-events: none;
+}
+.viewport__stats .is-low {
+  color: var(--s-warn);
+}
+.viewport__warning {
+  position: absolute;
+  bottom: 38px;
   left: 10px;
   max-width: 420px;
   padding: 6px 10px;

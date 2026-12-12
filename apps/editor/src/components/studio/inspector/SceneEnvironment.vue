@@ -5,7 +5,7 @@
  */
 import { Moon, Sun, Sunrise, Warehouse } from 'lucide-vue-next'
 import { computed } from 'vue'
-import { scenePresets, type SceneSettingsV2, type SkyMode } from '@twin-studio/core'
+import { scenePresets, type QualitySetting, type SceneSettingsV2, type SkyMode } from '@twin-studio/core'
 import UiColor from '@/components/ui/UiColor.vue'
 import UiRow from '@/components/ui/UiRow.vue'
 import UiSection from '@/components/ui/UiSection.vue'
@@ -53,6 +53,12 @@ const hourLabel = computed(() => {
   const m = Math.round((hour - Math.floor(hour)) * 60)
   return `${String(h).padStart(2, '0')}:${String(m === 60 ? 0 : m).padStart(2, '0')}`
 })
+const qualityOptions: Array<{ value: QualitySetting; label: string }> = [
+  { value: 'auto', label: '自动' },
+  { value: 'low', label: '流畅' },
+  { value: 'medium', label: '均衡' },
+  { value: 'high', label: '高清' },
+]
 </script>
 
 <template>
@@ -251,6 +257,19 @@ const hourLabel = computed(() => {
         />
       </UiRow>
     </UiSection>
+
+    <UiSection title="本机预览画质" :open="false">
+      <UiRow label="画质">
+        <UiSegmented
+          :model-value="session.ui.stats.setting"
+          :options="qualityOptions"
+          @update:model-value="session.setQuality($event)"
+        />
+      </UiRow>
+      <p class="env__note s-hint">
+        只影响本机预览。自动模式按设备和屏幕选择初始画质，帧率持续偏低时会降低渲染分辨率或画质档位。
+      </p>
+    </UiSection>
   </div>
 </template>
 
@@ -291,5 +310,9 @@ const hourLabel = computed(() => {
 }
 .preset:hover {
   color: var(--s-fg);
+}
+.env__note {
+  margin: 4px 0 0;
+  padding: 0 12px;
 }
 </style>

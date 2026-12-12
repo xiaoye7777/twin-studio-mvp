@@ -27,7 +27,7 @@ const props = withDefaults(
     /** 资源 ID → 文件地址（也可以直接给 Blob）。 */
     resolveAsset?: AssetResolver
     assetApi?: ViewerAssetApi
-    /** 兼容旧调用；场景固定高清。 */
+    /** 默认按设备和运行帧率自动调整画质。 */
     quality?: ViewerQuality
     focusOnClick?: ViewerClickFocus
     /** 显示场景里的信息面板；宿主有自己的界面时可以关掉。 */
@@ -36,7 +36,7 @@ const props = withDefaults(
     dataRequestHeaders?: TwinSceneRuntimeOptions['dataRequestHeaders']
   }>(),
   {
-    quality: 'high',
+    quality: 'auto',
     focusOnClick: false,
     panels: true,
     dataRequestHeaders: undefined,
@@ -112,6 +112,7 @@ async function load(): Promise<void> {
         })
       },
       {
+        quality: props.quality,
         shouldFocusOnClick: event =>
           typeof props.focusOnClick === 'function' ? props.focusOnClick(event) : props.focusOnClick,
         onInteractionEvent: event => {
@@ -156,6 +157,10 @@ watch(
   () => {
     if (mounted) void load()
   },
+)
+watch(
+  () => props.quality,
+  quality => session.value?.setQuality(quality),
 )
 watch(
   () => props.panels,
