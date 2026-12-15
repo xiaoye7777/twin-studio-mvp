@@ -46,7 +46,16 @@ export interface SceneSyncResult {
   warnings: string[]
 }
 
+interface ModelPartRow {
+  id: string
+  depth: number
+  name: string
+}
+
+const noParts: readonly ModelPartRow[] = []
+
 interface MountedNode {
+  partRows?: readonly ModelPartRow[]
   parts?: Map<string, { object: Object3D; depth: number; visible: boolean }>
   animator?: ModelAnimator
   materials?: ModelMaterials
@@ -101,12 +110,14 @@ export class SceneSync {
   hasParts(id: string) {
     return Boolean(this.mounted.get(id)?.parts?.size)
   }
-  partsOf(id: string) {
-    return Array.from(this.mounted.get(id)?.parts ?? [], ([id, { object, depth }]) => ({
+  partsOf(id: string): readonly ModelPartRow[] {
+    const entry = this.mounted.get(id)
+    if (!entry?.parts) return noParts
+    return (entry.partRows ??= Array.from(entry.parts, ([id, { object, depth }]) => ({
       id,
       depth,
       name: object.userData.name || object.name || id,
-    }))
+    })))
   }
   partObject(id: string, partId: string) {
     return this.mounted.get(id)?.parts?.get(partId)?.object
@@ -227,7 +238,7 @@ export class SceneSync {
         applySceneTransform(entry.object, node.transform)
         if (node.kind === 'model' && (entry.node?.kind !== 'model' || node.model !== entry.node.model)) {
           const before = entry.node?.kind === 'model' ? entry.node.model : null
-          if (!before || before.material !== node.model.material || before.overrides !== node.model.overrides) {
+          if (before?.material !== node.model.material || before?.overrides !== node.model.overrides) {
             for (const [id, part] of entry.parts ?? [])
               part.object.visible = node.model.overrides?.[id]?.visible ?? part.visible
             entry.materials?.apply(node.model.material, node.model.overrides)

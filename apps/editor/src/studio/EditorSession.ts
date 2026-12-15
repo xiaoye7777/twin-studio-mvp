@@ -434,8 +434,11 @@ export class EditorSession {
   }
 
   selectPart(nodeId: string, partId: string): void {
-    this.select([nodeId])
-    if (this.sync.partObject(nodeId, partId)) this.ui.selectedPart = partId
+    const selectedPart = this.sync.partObject(nodeId, partId) ? partId : ''
+    const sameModel = this.selection.value.length === 1 && this.selection.value[0] === nodeId
+    if (sameModel && this.ui.selectedPart === selectedPart) return
+    if (!sameModel) this.selection.value = [nodeId]
+    this.ui.selectedPart = selectedPart
     this.refreshSelectionVisuals()
   }
 

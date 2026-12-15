@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** 右栏：选中对象时是属性和数据；选中标签组时是模板配置；什么都没选时是场景的环境和数据接口。 */
 import { computed } from 'vue'
-import UiSelect from '@/components/ui/UiSelect.vue'
+import { ChevronDown } from 'lucide-vue-next'
 import { nodeKindLabels, useSession } from '@/studio/context'
 import { useShell } from '@/studio/shell'
 import NodeInteractions from './inspector/NodeInteractions.vue'
@@ -21,6 +21,10 @@ const parts = computed(() => {
   void session.ui.syncRevision
   return model.value ? session.sync.partsOf(model.value.id) : []
 })
+const partOptions = computed(() => [
+  { value: '', label: '整个模型' },
+  ...parts.value.map(part => ({ value: part.id, label: part.name })),
+])
 const panelGroup = computed(() => {
   const node = nodes.value.length === 1 ? nodes.value[0]! : null
   return node?.kind === 'panel-group' ? node : null
@@ -85,14 +89,22 @@ const sceneTabs = [
     </div>
     <div class="s-scroll">
       <UiRow v-if="model && parts.length && ['properties', 'data'].includes(shell.nodeTab)" label="编辑目标">
-        <UiSelect
+        <el-select-v2
+          class="s-select"
           aria-label="选择模型部件"
           :model-value="session.ui.selectedPart"
+          :options="partOptions"
+          :empty-values="[undefined, null]"
+          :suffix-icon="ChevronDown"
+          :item-height="30"
+          placement="bottom-start"
+          :fallback-placements="['top-start']"
+          :offset="9"
+          popper-class="s-select-popup"
+          filterable
+          :persistent="false"
           @update:model-value="session.selectPart(model.id, $event)"
-        >
-          <el-option value="" label="整个模型" />
-          <el-option v-for="part in parts" :key="part.id" :value="part.id" :label="part.name" />
-        </UiSelect>
+        />
       </UiRow>
       <PanelGroupInspector v-if="panelGroup" :key="panelGroup.id" :node="panelGroup" />
       <template v-else-if="nodes.length">

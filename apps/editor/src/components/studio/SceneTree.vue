@@ -22,7 +22,7 @@ import {
   Tags,
   Unlock,
 } from 'lucide-vue-next'
-import { computed, nextTick, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { canParent, dataOwnerOf, targetNodeId, type SceneNodeV2 } from '@twin-studio/core'
 import { type MenuSections, useContextMenu } from '@/components/ui/menu'
 import UiMenu from '@/components/ui/UiMenu.vue'
@@ -96,6 +96,65 @@ const rows = computed<NodeRow[]>(() => {
     }
   }
   walk(null, 0, false)
+  return result
+})
+
+// Only mount the rows that fit the scroll panel, plus a few rows on either side.
+const rowHeight = 26
+const overscan = 6
+const list = ref<HTMLElement>()
+const listHeight = ref(0)
+const scrollTop = ref(0)
+let resize: ResizeObserver | undefined
+onMounted(() => {
+  if (!list.value) return
+  listHeight.value = list.value.clientHeight
+  resize = new ResizeObserver(() => {
+    listHeight.value = list.value?.clientHeight ?? 0
+  })
+  resize.observe(list.value)
+})
+onBeforeUnmount(() => resize?.disconnect())
+
+type Part = ReturnType<typeof session.sync.partsOf>[number]
+// A model occupies one scene row followed by a contiguous range in its cached part list.
+const ranges = computed(() => {
+  let count = 0
+  return rows.value.map(row => {
+    const parts = row.node.kind === 'model' && row.open ? session.sync.partsOf(row.node.id) : []
+    const start = count
+    count += 1 + parts.length
+    return { row, parts, start, end: count }
+  })
+})
+const rowCount = computed(() => ranges.value.at(-1)?.end ?? 0)
+const visibleCount = computed(() => Math.ceil(listHeight.value / rowHeight) + 1)
+const firstRow = computed(() =>
+  Math.max(
+    0,
+    Math.min(Math.floor(scrollTop.value / rowHeight) - overscan, rowCount.value - visibleCount.value - overscan),
+  ),
+)
+const endRow = computed(() => Math.min(rowCount.value, firstRow.value + visibleCount.value + 2 * overscan))
+const visibleRows = computed(() => {
+  const result: { row: NodeRow; part?: Part; key: string }[] = []
+  const groups = ranges.value
+  let low = 0
+  let high = groups.length
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2)
+    if (groups[mid]!.end <= firstRow.value) low = mid + 1
+    else high = mid
+  }
+  for (let i = low; i < groups.length; i++) {
+    const { row, start, end, parts } = groups[i]!
+    if (start >= endRow.value) break
+    if (start >= firstRow.value) result.push({ row, key: row.key })
+    for (let index = Math.max(start + 1, firstRow.value); index < Math.min(end, endRow.value); index++) {
+      const part = parts[index - start - 1]!
+      result.push({ row, part, key: JSON.stringify([row.key, part.id]) })
+    }
+  }
   return result
 })
 
@@ -272,15 +331,19 @@ const menuSections = computed<MenuSections>(() => {
       </button>
     </div>
     <div
+      ref="list"
       class="tree__list s-scroll"
       data-testid="scene-tree"
+      @scroll.passive="scrollTop = list?.scrollTop ?? 0"
       @contextmenu="openMenu($event, null)"
       @dragover.prevent
       @drop="onDropRoot"
       @click.self="session.clearSelection()"
     >
-      <template v-for="row in rows" :key="row.key">
+      <div aria-hidden="true" :style="{ height: firstRow * rowHeight + 'px' }" />
+      <template v-for="{ row, part, key } in visibleRows" :key="key">
         <div
+          v-if="!part"
           class="tree__row"
           :class="{
             'is-selected': selected.has(row.node.id),
@@ -356,23 +419,22 @@ const menuSections = computed<MenuSections>(() => {
             <EyeOff v-if="!row.node.visible" :size="12" /><Eye v-else :size="12" />
           </button>
         </div>
-        <template v-if="row.node.kind === 'model' && row.open">
-          <button
-            v-for="part in session.sync.partsOf(row.node.id)"
-            :key="part.id"
-            type="button"
-            class="tree__row tree__part"
-            :class="{
-              'is-selected': selected.has(row.node.id) && session.ui.selectedPart === part.id,
-              'is-hidden': row.node.model.overrides?.[part.id]?.visible === false,
-            }"
-            :style="{ paddingLeft: 22 + (row.depth + part.depth) * 14 + 'px' }"
-            @click="choosePart(row.node.id, part.id)"
-          >
-            <Box :size="12" /><span class="tree__name">{{ part.name }}</span>
-          </button>
-        </template>
+        <button
+          v-else-if="row.node.kind === 'model'"
+          type="button"
+          class="tree__row tree__part"
+          :class="{
+            'is-selected': selected.has(row.node.id) && session.ui.selectedPart === part.id,
+            'is-hidden': row.node.model.overrides?.[part.id]?.visible === false,
+          }"
+          :style="{ paddingLeft: `min(${22 + (row.depth + part.depth) * 14}px, 48%)` }"
+          :title="part.name"
+          @click="choosePart(row.node.id, part.id)"
+        >
+          <Box :size="12" /><span class="tree__name">{{ part.name }}</span>
+        </button>
       </template>
+      <div aria-hidden="true" :style="{ height: (rowCount - endRow) * rowHeight + 'px' }" />
       <div v-if="!rows.length" class="s-empty">
         <Shapes :size="22" />
         <span>{{ query ? '没有匹配的对象' : '场景还是空的' }}</span>

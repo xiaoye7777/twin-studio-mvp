@@ -51,24 +51,36 @@ export class ModelMaterials {
   private readonly originals = new Map<Mesh, Material | Material[]>()
   private readonly copies = new Map<string, Material>()
 
-  constructor(root: Object3D) {
+  // Imported originals are shared and never edited. Only inspect a subtree on its first selection.
+  private readonly baseMaterials = new WeakMap<Object3D, { first?: Material & Look; textured: boolean }>()
+
+  constructor(private readonly root: Object3D) {
     root.traverse(node => {
       if (node instanceof Mesh) this.originals.set(node, node.material)
     })
   }
 
-  baseLook(part?: Object3D) {
-    const originals: Array<Material | Material[]> = []
-    if (part)
-      part.traverse(obj => {
-        const source = obj instanceof Mesh && this.originals.get(obj)
-        if (source) originals.push(source)
+  baseLook(part = this.root) {
+    let base = this.baseMaterials.get(part)
+    if (!base) {
+      const result: { first?: Material & Look; textured: boolean } = { textured: false }
+      part.traverse(object => {
+        if (!(object instanceof Mesh) || (result.first && result.textured)) return
+        const source = this.originals.get(object)
+        if (!source) return
+        const first = Array.isArray(source) ? source[0] : source
+        if (first) result.first ??= first
+        result.textured ||= Array.isArray(source)
+          ? source.some(material => !!(material as Look).map)
+          : !!(source as Look).map
       })
-    const materials = (part ? originals : [...this.originals.values()]).flat() as Array<Material & Look>
-    const first = materials[0]
+      this.baseMaterials.set(part, result)
+      base = result
+    }
+    const first = base.first
     return {
       color: '#' + (first?.color?.getHexString() ?? 'ffffff'),
-      texture: materials.some(material => material.map),
+      texture: base.textured,
       metalness: first?.metalness ?? 0,
       roughness: first?.roughness ?? 1,
       emissive: '#' + (first?.emissive?.getHexString() ?? '000000'),

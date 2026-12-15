@@ -1,4 +1,4 @@
-import { type Material, Mesh, type Object3D, type Texture } from 'three'
+import { type Material, Mesh, SkinnedMesh, type Object3D, type Texture } from 'three'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { GltfReader, type GltfReaderOptions } from './gltfReader'
 
@@ -36,6 +36,7 @@ export type ModelLoaderOptions = GltfReaderOptions
 export class ModelLoader {
   private readonly reader: GltfReader
   private readonly templates = new Map<string, Promise<Object3D>>()
+  private readonly skinnedTemplates = new WeakSet<Object3D>()
   private disposed = false
 
   constructor(options: ModelLoaderOptions = {}) {
@@ -51,6 +52,7 @@ export class ModelLoader {
         root.animations = gltf.animations
         normalizeAssetNodeIds(root)
         root.traverse(node => {
+          if (node instanceof SkinnedMesh) this.skinnedTemplates.add(root)
           if (node instanceof Mesh) {
             node.castShadow = true
             node.receiveShadow = true
@@ -63,7 +65,7 @@ export class ModelLoader {
     }
     const source = await template
     if (this.disposed) throw new DOMException('Model loading cancelled', 'AbortError')
-    const instance = cloneSkinned(source)
+    const instance = this.skinnedTemplates.has(source) ? cloneSkinned(source) : source.clone()
     instance.animations = source.animations
     return instance
   }
