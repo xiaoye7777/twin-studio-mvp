@@ -13,6 +13,8 @@ import {
   newId,
   nodeById,
   plain,
+  primitiveDefaults,
+  type PrimitiveShape,
   removeNodes,
   reparentNodes,
   type SceneNodeV2,
@@ -71,6 +73,26 @@ export class NodeEditing {
     })
     this.session.select([id])
     return id
+  }
+
+  addPrimitive(shape: PrimitiveShape, label: string): void {
+    const id = newId('node')
+    const parentId = this.insertionParent()
+    const position = this.session.engine.rig.controls.getTarget(new Vector3()).setY(0)
+    this.session.edit(`添加${label}`, draft => {
+      const world = new Matrix4().makeTranslation(position)
+      draft.nodes.push({
+        id,
+        parentId,
+        kind: 'primitive',
+        name: uniqueName(draft, label),
+        visible: true,
+        locked: false,
+        transform: transformOf(worldMatrixOf(draft, parentId).invert().multiply(world)),
+        primitive: { ...primitiveDefaults[shape] },
+      })
+    })
+    this.session.select([id])
   }
 
   addGroup(): void {

@@ -1,4 +1,5 @@
 import { onBeforeUnmount, onMounted, type ShallowRef } from 'vue'
+import type { ShellState } from './shell'
 import type { EditorSession } from './EditorSession'
 
 function typing(target: EventTarget | null): boolean {
@@ -7,7 +8,11 @@ function typing(target: EventTarget | null): boolean {
 }
 
 /** 编辑器的快捷键。 */
-export function useStudioShortcuts(session: ShallowRef<EditorSession | null>, onSave: () => void): void {
+export function useStudioShortcuts(
+  session: ShallowRef<EditorSession | null>,
+  onSave: () => void,
+  shell: ShellState,
+): void {
   const onKeyDown = (event: KeyboardEvent) => {
     const s = session.value
     if (!s?.ui.ready || typing(event.target)) return
@@ -22,6 +27,11 @@ export function useStudioShortcuts(session: ShallowRef<EditorSession | null>, on
       if (key === 'escape' || key === 'p') run(() => s.exitPreview())
       return
     }
+    if (shell.dialog) return
+    if (key === '?' && !mod)
+      return run(() => {
+        shell.dialog = 'shortcuts'
+      })
     if (s.drawingActive) {
       if (key === 'escape') return run(() => s.setTool('select'))
       if (key === 'enter') return run(() => s.drawing.finish())
@@ -47,6 +57,8 @@ export function useStudioShortcuts(session: ShallowRef<EditorSession | null>, on
     if (mod && key === 'g') return run(() => (event.shiftKey ? s.nodes.ungroupSelection() : s.nodes.groupSelection()))
     if (mod) return
     switch (key) {
+      case 'f':
+        return run(() => void s.focusSelection())
       case 'q':
         return run(() => s.setTool('select'))
       case 'w':

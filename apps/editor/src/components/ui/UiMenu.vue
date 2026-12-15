@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Check } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { MenuItem, MenuSections } from './menu'
 
@@ -22,6 +23,8 @@ const props = withDefaults(
 const emit = defineEmits<{ close: [] }>()
 const element = ref<HTMLElement>()
 const groups = computed(() => props.sections.filter(section => section.length))
+
+const showChecks = computed(() => groups.value.some(group => group.some(item => item.checkbox)))
 
 const position = computed(() => {
   if (props.anchor) return undefined
@@ -79,7 +82,7 @@ onBeforeUnmount(() => {
           v-for="item in section"
           :key="item.label"
           type="button"
-          :role="item.checked === undefined ? 'menuitem' : 'menuitemradio'"
+          :role="item.checkbox ? 'menuitemcheckbox' : item.checked === undefined ? 'menuitem' : 'menuitemradio'"
           :aria-checked="item.checked"
           class="ui-menu__item"
           :class="{ 'is-danger': item.danger, 'is-selected': item.checked }"
@@ -87,6 +90,7 @@ onBeforeUnmount(() => {
           :data-testid="item.testid ?? `menu-${item.label}`"
           @click="run(item)"
         >
+          <span v-if="showChecks" class="ui-menu__check"><Check v-if="item.checked" :size="13" /></span>
           <component :is="item.icon" v-if="item.icon" :size="13" class="ui-menu__icon" />
           <span class="ui-menu__label">{{ item.label }}</span>
           <span v-if="item.shortcut" class="ui-menu__key">{{ item.shortcut }}</span>
@@ -111,6 +115,8 @@ onBeforeUnmount(() => {
   font-family: var(--s-font);
 }
 .ui-menu.embedded {
+  max-height: calc(100dvh - 64px);
+  overflow-y: auto;
   position: static;
   border: 0;
   background: transparent;
@@ -146,6 +152,11 @@ onBeforeUnmount(() => {
   background: var(--s-accent-soft);
   color: var(--s-accent-2);
   font-weight: 600;
+}
+.ui-menu__check {
+  display: flex;
+  width: 13px;
+  flex: none;
 }
 .ui-menu__icon {
   flex-shrink: 0;

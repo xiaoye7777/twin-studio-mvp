@@ -493,11 +493,18 @@ export class EditorSession {
     this.refreshSelectionVisuals()
   }
 
+  focusSelection(): Promise<boolean> {
+    const [id] = this.selection.value
+    const part = id && this.ui.selectedPart ? this.sync.partObject(id, this.ui.selectedPart) : null
+    return part ? this.engine.focusBox(new Box3().setFromObject(part, true)) : this.focusNodes(this.selection.value)
+  }
+
   /** 相机框住这些节点和它们显示着的面板。 */
   private focusNodes(ids: readonly string[]): Promise<boolean> {
     const box = new Box3()
     for (const id of ids) {
-      box.expandByObject(this.sync.objectFor(id)!, true)
+      const object = this.sync.objectFor(id)
+      if (object) box.expandByObject(object, true)
       this.panelLayer.expandWithPanels(box, id)
     }
     return this.engine.focusBox(box)

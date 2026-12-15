@@ -8,8 +8,9 @@ export function createShellState() {
     nodeTab: 'properties' as 'properties' | 'data' | 'effects' | 'interactions',
     /** 什么都没选时右栏的页签。 */
     sceneTab: 'environment' as 'environment' | 'data',
+    dockOpen: true,
     managingDeviceTypes: false,
-    dialog: null as 'batch-bind' | null,
+    dialog: null as 'batch-bind' | 'performance' | 'shortcuts' | null,
     /** 场景树里正在改名的节点。 */
     renaming: null as string | null,
   })

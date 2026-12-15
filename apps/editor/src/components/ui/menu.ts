@@ -13,6 +13,7 @@ export interface MenuItem {
   disabled?: boolean
   /** Selected state for mutually exclusive choices. */
   checked?: boolean
+  checkbox?: boolean
   testid?: string
 }
 

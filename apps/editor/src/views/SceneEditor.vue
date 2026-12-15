@@ -4,6 +4,8 @@ import { computed, onBeforeUnmount, onMounted, provide, ref, shallowRef } from '
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import type { ProjectInfo } from '@/api/adapter'
 import { assetRepository, HttpSceneRepository, projectApi } from '@/api/repositories'
+import ShortcutsDialog from '@/components/studio/ShortcutsDialog.vue'
+import PerformanceDialog from '@/components/studio/PerformanceDialog.vue'
 import ResizeHandle from '@/components/studio/ResizeHandle.vue'
 import AssetDock from '@/components/studio/AssetDock.vue'
 import BatchBindDialog from '@/components/studio/BatchBindDialog.vue'
@@ -29,7 +31,7 @@ const viewport = ref<InstanceType<typeof StudioViewport>>()
 const topBar = ref<InstanceType<typeof TopBar>>()
 provide(SessionKey, session)
 provide(ShellKey, shell)
-useStudioShortcuts(session, () => void topBar.value?.save())
+useStudioShortcuts(session, () => void topBar.value?.save(), shell)
 
 const leftWidth = ref(264)
 const rightWidth = ref(316)
@@ -89,7 +91,12 @@ onBeforeUnmount(() => {
       </div>
       <div class="studio__center">
         <StudioViewport ref="viewport" />
-        <div v-if="session?.ui.ready && !preview" class="studio__dock" :style="{ height: dockHeight + 'px' }">
+        <div
+          v-if="session?.ui.ready && !preview"
+          v-show="shell.dockOpen"
+          class="studio__dock"
+          :style="{ height: dockHeight + 'px' }"
+        >
           <ResizeHandle v-model="dockHeight" edge="top" :min="92" :max="650" />
           <AssetDock />
         </div>
@@ -104,6 +111,8 @@ onBeforeUnmount(() => {
       </div>
     </div>
     <DeviceTypeManager v-if="session?.ui.ready && shell.managingDeviceTypes" />
+    <ShortcutsDialog v-if="shell.dialog === 'shortcuts'" />
+    <PerformanceDialog v-if="session?.ui.ready" />
     <BatchBindDialog v-if="session?.ui.ready" />
   </div>
 </template>

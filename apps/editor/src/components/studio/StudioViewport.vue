@@ -4,11 +4,13 @@ import { ElMessage } from 'element-plus'
 import { Expand, MousePointer2, Move, Rotate3d, Scaling, Spline, SquareDashed, Ruler } from 'lucide-vue-next'
 import { computed, inject, ref } from 'vue'
 import { ASSET_DRAG_MIME, readAssetDrag } from '@/library/assetDrag'
+import { useShell } from '@/studio/shell'
 import { SessionKey } from '@/studio/context'
 import type { DrawingTool } from '@/studio/session/ViewportDrawing'
 import type { EditorTool } from '@/studio/EditorSession'
 import ViewportMenu from './ViewportMenu.vue'
 
+const shell = useShell()
 const canvas = ref<HTMLCanvasElement>()
 const sessionRef = inject(SessionKey)!
 const dropping = ref(false)
@@ -166,12 +168,18 @@ function onDrop(event: DragEvent): void {
         往「{{ placingGroup.name }}」添加面板：在场景里单击放置 · <span class="s-kbd">Esc</span> 或右键结束
       </div>
 
-      <div class="viewport__stats" data-testid="viewport-stats">
+      <button
+        type="button"
+        class="viewport__stats"
+        data-testid="viewport-stats"
+        title="打开性能体检"
+        @click="shell.dialog = 'performance'"
+      >
         <span>{{ nodeCount }} 个对象</span>
         <span>{{ triangles(ui.stats.triangles) }} 三角面</span>
         <span :class="{ 'is-low': ui.stats.fps < 30 }">{{ ui.stats.fps }} FPS</span>
         <span>{{ qualityLabel }}</span>
-      </div>
+      </button>
 
       <ViewportMenu />
     </template>
@@ -323,7 +331,8 @@ function onDrop(event: DragEvent): void {
   color: var(--s-fg-2);
   font-family: var(--s-mono);
   font-size: 10.5px;
-  pointer-events: none;
+  border: 0;
+  cursor: pointer;
 }
 .viewport__stats .is-low {
   color: var(--s-warn);

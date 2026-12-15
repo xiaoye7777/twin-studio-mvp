@@ -4,6 +4,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { ChevronLeft, Redo2, Save, Undo2 } from 'lucide-vue-next'
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
+import StudioMenus from './StudioMenus.vue'
 import ThemeSwitcher from '@/components/ui/ThemeSwitcher.vue'
 import { useSession } from '@/studio/context'
 
@@ -58,6 +59,7 @@ defineExpose({ save })
           {{ saveStateLabel }}
         </span>
       </div>
+      <StudioMenus v-if="ui.ready && ui.mode === 'edit'" @save="save" />
     </div>
 
     <div class="topbar__mode" role="tablist" aria-label="模式">
@@ -167,6 +169,7 @@ defineExpose({ save })
   white-space: nowrap;
 }
 .topbar__save {
+  white-space: nowrap;
   color: var(--s-fg-3);
   font-size: 10.5px;
 }
@@ -209,5 +212,26 @@ defineExpose({ save })
   height: 28px;
   margin-left: 6px;
   padding: 0 12px;
+}
+@media (max-width: 850px) {
+  .topbar__left {
+    flex: 1 1 auto;
+  }
+  .topbar__right {
+    flex: none;
+  }
+}
+@media (max-width: 700px) {
+  .topbar__brand,
+  .topbar__project,
+  .topbar__sep {
+    display: none;
+  }
+  .topbar {
+    gap: 4px;
+  }
+  .topbar__mode button {
+    width: 42px;
+  }
 }
 </style>
