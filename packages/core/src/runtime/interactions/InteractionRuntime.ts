@@ -3,7 +3,7 @@ import type { ViewerClickHit, ViewerInteractionEvent } from '../../contract/view
 import type { AnimationPlayMode, InteractionTrigger, SceneInteraction } from '../../domain/interactions'
 import { twinBindingTargetKey, type TwinBindingTarget } from '../../domain/twin'
 import type { TwinEngine } from '../../engine'
-import type { BindingTargetResolver } from '../twin/BindingTargetResolver'
+import { bindingTargetFromObject, type BindingTargetResolver } from '../twin/BindingTargetResolver'
 import type { TwinRuntimeState } from '../twin/TwinDataRuntime'
 import { ViewerPointerEvents } from '../twin/ViewerPointerEvents'
 
@@ -36,6 +36,13 @@ export class InteractionRuntime {
     click: (hit: ViewerClickHit, autoFocus: boolean) => void,
     blank: () => void,
   ) {
+    const clickParts = new Set<string>()
+    const hoverParts = new Set<string>()
+    for (const rule of rules) {
+      if (!rule.enabled || rule.source.type !== 'asset-node') continue
+      const parts = rule.trigger.startsWith('hover-') ? hoverParts : clickParts
+      parts.add(twinBindingTargetKey(rule.source))
+    }
     const hover = rules.some(rule => rule.enabled && rule.trigger.startsWith('hover-'))
     this.pointers = new ViewerPointerEvents(
       canvas,
@@ -58,19 +65,32 @@ export class InteractionRuntime {
           }
         : undefined,
       hit => this.match('double-click', hit).length > 0,
+      (target, hovering) => (hovering ? hoverParts : clickParts).has(twinBindingTargetKey(target)),
     )
   }
 
   private match(trigger: InteractionTrigger, hit: ViewerClickHit): SceneInteraction[] {
-    const key = twinBindingTargetKey(hit.target)
-    return this.rules.filter(rule => {
-      if (!rule.enabled || rule.trigger !== trigger) return false
-      if (twinBindingTargetKey(rule.source) === key) return true
+    const candidates = this.rules.filter(rule => rule.enabled && rule.trigger === trigger)
+    if (!candidates.length) return []
+    // The nearest configured part handles this trigger. Other triggers keep their original model/group rules.
+    const ancestors = new Set<Object3D>()
+    for (let object = this.host.resolver.resolve(hit.target); object; object = object.parent) {
+      ancestors.add(object)
+      if (hit.target.type !== 'asset-node' || object.userData.sceneNodeId) continue
+      const part = bindingTargetFromObject(object)
+      if (part?.type !== 'asset-node') continue
+      const matches = candidates.filter(
+        rule =>
+          rule.source.type === 'asset-node' &&
+          rule.source.instanceId === part.instanceId &&
+          rule.source.assetNodeId === part.assetNodeId,
+      )
+      if (matches.length) return matches
+    }
+    return candidates.filter(rule => {
+      if (rule.source.type === 'asset-node') return false
       const source = this.host.resolver.resolve(rule.source)
-      for (let object = this.host.resolver.resolve(hit.target); object; object = object.parent) {
-        if (object === source) return true
-      }
-      return false
+      return source !== null && ancestors.has(source)
     })
   }
 

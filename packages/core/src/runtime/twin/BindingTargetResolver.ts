@@ -23,11 +23,16 @@ export function bindingTargetFromObject(object: Object3D): TwinBindingTarget | n
 
 /** Finds the object a target refers to through the scene's node index (any depth of grouping). */
 export class BindingTargetResolver {
-  constructor(private readonly findNode: (nodeId: string) => Object3D | null) {}
+  constructor(
+    private readonly findNode: (nodeId: string) => Object3D | null,
+    private readonly findPart?: (nodeId: string, partId: string) => Object3D | undefined,
+  ) {}
 
   resolve(target: TwinBindingTarget): Object3D | null {
     const root = this.findNode(targetNodeId(target))
     if (!root || target.type !== 'asset-node') return root
+    const indexed = this.findPart?.(target.instanceId, target.assetNodeId)
+    if (indexed) return indexed
     let resolved: Object3D | null = null
     root.traverse(node => {
       if (!resolved && node.userData.assetNodeId === target.assetNodeId) resolved = node

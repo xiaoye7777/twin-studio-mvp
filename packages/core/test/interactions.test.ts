@@ -60,6 +60,20 @@ describe('object interactions', () => {
     expect(loaded.dropped).toHaveLength(2)
     expect(loaded.document.interactions).toEqual(interactions)
   })
+  it('preserves part ids when saving and duplicating a model, including explicit part targets', () => {
+    const doc = fixture()
+    const source = { type: 'asset-node', instanceId: 'a', assetNodeId: 'door' } as const
+    const target = { ...source, assetNodeId: 'handle' }
+    doc.interactions = [{ ...doc.interactions![0]!, source, action: { type: 'hide', target } }]
+    const saved = loadSceneDocument(doc).document
+    const [copy] = duplicateNodes(saved, ['a'], [2, 0, 0])
+    removeNodes(saved, ['a'])
+    expect(saved.interactions).toHaveLength(1)
+    expect(saved.interactions![0]).toMatchObject({
+      source: { ...source, instanceId: copy },
+      action: { target: { ...target, instanceId: copy } },
+    })
+  })
   it('remaps source and target together when copied, and removes only rules referencing a deleted node', () => {
     const doc = fixture()
     const [a, b] = duplicateNodes(doc, ['a', 'b'], [1, 0, 0])

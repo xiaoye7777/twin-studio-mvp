@@ -162,7 +162,6 @@ const selected = computed(() => new Set(session.selection.value))
 
 function choosePart(nodeId: string, partId: string): void {
   session.selectPart(nodeId, partId)
-  if (shell.nodeTab !== 'data') shell.nodeTab = 'properties'
 }
 
 function click(event: MouseEvent, row: NodeRow): void {

@@ -21,6 +21,7 @@ import {
   type SceneSettingsV2,
   scenePresets,
   SceneSync,
+  targetForNode,
   targetNodeId,
   topmost,
   transformOf,
@@ -146,7 +147,10 @@ export class EditorSession {
     this.engine = new TwinEngine(canvas, { preserveDrawingBuffer: true })
     this.sync = new SceneSync(this.engine, this.assets, undefined, { editor: true })
     this.store = new DocumentStore(createEmptyDocument(deps.projectId, deps.projectName), 300)
-    this.resolver = new BindingTargetResolver(id => this.sync.objectFor(id))
+    this.resolver = new BindingTargetResolver(
+      id => this.sync.objectFor(id),
+      (id, partId) => this.sync.partObject(id, partId),
+    )
     this.sceneEffects = new SceneEffects(
       this.engine,
       this.twin,
@@ -255,6 +259,21 @@ export class EditorSession {
 
   node(id: string): SceneNodeV2 | undefined {
     return nodeById(this.doc.value, id)
+  }
+
+  /** 属性、数据、特效和交互共用同一个编辑目标。 */
+  get selectedPartTarget() {
+    const [instanceId] = this.selection.value
+    const assetNodeId = this.ui.selectedPart
+    return instanceId && assetNodeId && this.selection.value.length === 1
+      ? { type: 'asset-node' as const, instanceId, assetNodeId }
+      : null
+  }
+
+  get selectedTarget(): TwinBindingTarget | null {
+    const [node] = this.selectedNodes
+    if (!node || this.selection.value.length !== 1) return null
+    return this.selectedPartTarget ?? targetForNode(node)
   }
 
   get selectedNodes(): SceneNodeV2[] {
@@ -601,7 +620,11 @@ export class EditorSession {
         resolver: this.resolver,
         select,
         clear,
-        focus: target => this.focusNodes([targetNodeId(target)]),
+        focus: target => {
+          if (target.type !== 'asset-node') return this.focusNodes([targetNodeId(target)])
+          const part = this.resolver.resolve(target)
+          return part ? this.engine.focusBox(new Box3().setFromObject(part, true)) : Promise.resolve(false)
+        },
         flyToBookmark: id => {
           const view = this.doc.value.bookmarks.find(item => item.id === id)?.view
           return view ? this.engine.flyTo(view) : Promise.resolve(false)

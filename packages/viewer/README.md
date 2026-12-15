@@ -1,4 +1,4 @@
-# @twin-studio/viewer 0.14.1
+# @twin-studio/viewer 0.14.2
 
 Vue 3 项目运行组件。支持 Node 20.16+ 和 pnpm 10.20.0；加载编辑器保存的场景 JSON，按资源 ID 取模型文件，恢复模型、设备绑定、实时数据、镜头和信息面板。
 
@@ -175,6 +175,8 @@ const cameras = ref<ViewerBookmark[]>([])
 `flyToBookmark(id, durationSeconds?)` 返回 `Promise<boolean>`，默认过渡 1.2 秒，传 0 可立即切换。没有保存的镜头时列表为空，找不到 ID 或飞行被中断时返回 false。切换场景后用新一次 `loaded` 的列表覆盖旧列表。
 
 ## 物品交互事件
+
+从 0.14.2 起，部件交互按模型实例和部件 ID 精确匹配。同一触发事件优先执行最近一级部件上启用的规则，未配置时沿用模型和分组的规则。部件规则的 `sourceTarget` 包含 `instanceId` 和 `assetNodeId`。动画按 GLB 片段播放，片段内的轨道决定哪些部件运动。
 
 在编辑器选中物体，打开右侧「交互」标签添加规则。「通知大屏」通过 Viewer 的 `@interaction-event` 返回 `eventName`、`interactionId`、`trigger`、`sourceTarget`、`triggerTarget`、`actionTarget`、`deviceId` 和 `metadata`。例如配置「双击 → 通知大屏」，事件名填 `open-cabinet`，外部页面可在事件回调里按以下方式打开设备详情：
 

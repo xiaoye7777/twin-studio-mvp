@@ -73,7 +73,10 @@ export class TwinSceneRuntime {
   ) {
     this.engine = new TwinEngine(canvas, { quality: options.quality ?? 'auto' })
     this.sync = new SceneSync(this.engine, assets)
-    this.resolver = new BindingTargetResolver(id => this.sync.objectFor(id))
+    this.resolver = new BindingTargetResolver(
+      id => this.sync.objectFor(id),
+      (id, partId) => this.sync.partObject(id, partId),
+    )
     this.data = new TwinDataRuntime(this.twin, this.resolver, { requestHeaders: options.dataRequestHeaders })
     this.panels = new PanelLayer(this.engine, id => this.sync.objectFor(id), this.twin)
     this.panels.setPlaying(true)
@@ -233,7 +236,7 @@ export class TwinSceneRuntime {
     const object = this.getRuntimeObject(target)
     if (!object) return false
     const box = new Box3().setFromObject(object, true)
-    this.panels.expandWithPanels(box, targetNodeId(target))
+    if (target.type !== 'asset-node') this.panels.expandWithPanels(box, targetNodeId(target))
     return this.engine.focusBox(box)
   }
 

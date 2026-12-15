@@ -1,12 +1,11 @@
 import {
   createEffect,
-  targetForNode,
+  twinBindingTargetKey,
   type EffectInstance,
   type EffectKind,
   getBuiltinTemplates,
   newId,
   plain,
-  targetNodeId,
   type VisualRule,
 } from '@twin-studio/core'
 import type { EditorSession } from '../EditorSession'
@@ -15,14 +14,17 @@ import type { EditorSession } from '../EditorSession'
 export class NodeEffects {
   constructor(private readonly session: EditorSession) {}
 
-  effectsFor(nodeId: string): EffectInstance[] {
-    return (this.session.doc.value.effects ?? []).filter(effect => targetNodeId(effect.target) === nodeId)
+  effectsFor(): EffectInstance[] {
+    const target = this.session.selectedTarget
+    if (!target) return []
+    const key = twinBindingTargetKey(target)
+    return (this.session.doc.value.effects ?? []).filter(effect => twinBindingTargetKey(effect.target) === key)
   }
 
-  addEffect(nodeId: string, kind: EffectKind): void {
-    const node = this.session.node(nodeId)
-    if (!node) return
-    const effect = createEffect(kind, targetForNode(node))
+  addEffect(kind: EffectKind): void {
+    const target = this.session.selectedTarget
+    if (!target) return
+    const effect = createEffect(kind, target)
     this.session.edit('添加特效', draft => void (draft.effects ??= []).push(effect))
   }
 
@@ -41,12 +43,15 @@ export class NodeEffects {
     this.session.edit('删除特效', draft => void (draft.effects = draft.effects?.filter(item => item.id !== id)))
   }
 
-  rulesFor(nodeId: string): VisualRule[] {
-    return (this.session.doc.value.visualRules ?? []).filter(rule => targetNodeId(rule.target) === nodeId)
+  rulesFor(): VisualRule[] {
+    const target = this.session.selectedTarget
+    if (!target) return []
+    const key = twinBindingTargetKey(target)
+    return (this.session.doc.value.visualRules ?? []).filter(rule => twinBindingTargetKey(rule.target) === key)
   }
 
   addRule(nodeId: string): boolean {
-    const binding = this.session.devices.bindingFor(nodeId)
+    const binding = this.session.devices.bindingFor(this.session.selectedPartTarget ?? nodeId)
     if (!binding) return false
     const variable = binding.variables.find(item => item.dataType === 'number') ?? binding.variables[0]
     if (!variable) return false

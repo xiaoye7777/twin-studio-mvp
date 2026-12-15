@@ -15,6 +15,7 @@ import {
   targetForNode,
   newId,
   targetNodeId,
+  twinBindingTargetKey,
 } from '@twin-studio/core'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiSection from '@/components/ui/UiSection.vue'
@@ -26,9 +27,18 @@ import { useSession } from '@/studio/context'
 const props = defineProps<{ nodes: SceneNodeV2[] }>()
 const session = useSession()
 const node = computed(() => (props.nodes.length === 1 ? props.nodes[0]! : null))
-const items = computed(() =>
-  node.value ? (session.doc.value.interactions ?? []).filter(item => targetNodeId(item.source) === node.value!.id) : [],
-)
+const source = computed(() => session.selectedTarget)
+const items = computed(() => {
+  if (!source.value) return []
+  const key = twinBindingTargetKey(source.value)
+  return (session.doc.value.interactions ?? []).filter(item => twinBindingTargetKey(item.source) === key)
+})
+const partName = computed(() => {
+  const part = session.selectedPartTarget
+  if (!part) return ''
+  const object = session.sync.partObject(part.instanceId, part.assetNodeId)
+  return object?.userData.name || object?.name || part.assetNodeId
+})
 const doc = computed(() => session.doc.value)
 /** Actions that act on an object and so may point at another one. */
 const targetable = new Set([
@@ -51,12 +61,14 @@ function defaultClip(nodeId: string): string {
   return clips[1] ?? clips[0] ?? 'none'
 }
 
-function addInteraction(source: SceneNodeV2): void {
+function addInteraction(): void {
+  const current = source.value
+  if (!current) return
   session.edit('添加交互', draft => {
     ;(draft.interactions ??= []).push({
       id: newId('interaction'),
       enabled: true,
-      source: targetForNode(source),
+      source: current,
       trigger: 'click',
       action: { type: 'emit-event', eventName: 'device-click' },
     })
@@ -91,9 +103,11 @@ function setAction(item: SceneInteraction, type: InteractionAction['type']): voi
       : type === 'fly-to-bookmark'
         ? { type, bookmarkId: doc.value.bookmarks[0]?.id ?? 'none' }
         : type === 'play-animation'
-          ? { type, clip: defaultClip(actionTargetId(item)), mode: 'toggle' }
+          ? { type, clip: defaultClip(targetNodeId(item.source)), mode: 'toggle' }
           : { type }
   updateInteraction(item.id, target => {
+    if ((type === 'play-animation' || type === 'stop-animation') && item.source.type === 'asset-node')
+      action.target = { type: 'asset-instance', instanceId: item.source.instanceId }
     target.action = action
     if (type === 'highlight') target.trigger = 'hover-enter'
   })
@@ -102,16 +116,21 @@ function setAction(item: SceneInteraction, type: InteractionAction['type']): voi
 function setTarget(item: SceneInteraction, nodeId: string): void {
   const targetNode = session.node(nodeId)
   updateInteraction(item.id, target => {
-    if (!targetNode || nodeId === node.value?.id) delete target.action.target
+    if (!targetNode || (!session.ui.selectedPart && nodeId === node.value?.id)) delete target.action.target
     else target.action.target = targetForNode(targetNode)
-    if (target.action.type === 'play-animation') target.action.clip = defaultClip(nodeId)
+    if (target.action.type === 'play-animation') target.action.clip = defaultClip(nodeId || targetNodeId(item.source))
     if (target.action.type === 'stop-animation') delete target.action.clip
   })
 }
 
+function targetValue(item: SceneInteraction): string {
+  if (item.action.target) return targetNodeId(item.action.target)
+  if (item.action.type === 'play-animation' || item.action.type === 'stop-animation') return targetNodeId(item.source)
+  return item.source.type === 'asset-node' ? '' : targetNodeId(item.source)
+}
+
 function actionTargetId(item: SceneInteraction): string {
-  const target = item.action.target
-  return target ? targetNodeId(target) : (node.value?.id ?? '')
+  return targetNodeId(item.action.target ?? item.source)
 }
 </script>
 
@@ -120,13 +139,15 @@ function actionTargetId(item: SceneInteraction): string {
     <UiSection title="交互" :count="items.length">
       <template #actions>
         <button
-          v-if="clipsOf(node.id).includes('Doors_Open') && clipsOf(node.id).includes('Explode')"
+          v-if="
+            !session.ui.selectedPart && clipsOf(node.id).includes('Doors_Open') && clipsOf(node.id).includes('Explode')
+          "
           class="s-btn s-btn--sm"
           @click="session.edit('应用储能柜预设', draft => applyCabinetPreset(draft, node!.id))"
         >
           应用储能柜预设
         </button>
-        <button class="s-btn s-btn--sm" data-testid="add-interaction" @click="addInteraction(node)">
+        <button class="s-btn s-btn--sm" data-testid="add-interaction" @click="addInteraction()">
           <Plus :size="12" />添加
         </button>
       </template>
@@ -247,16 +268,23 @@ function actionTargetId(item: SceneInteraction): string {
         </template>
         <div v-if="targetable.has(item.action.type)" class="ix__param">
           <span>作用于</span>
-          <UiSelect
-            aria-label="作用于"
-            :model-value="actionTargetId(item)"
-            @update:model-value="setTarget(item, $event)"
-          >
+          <UiSelect aria-label="作用于" :model-value="targetValue(item)" @update:model-value="setTarget(item, $event)">
+            <el-option
+              v-if="session.ui.selectedPart && !['play-animation', 'stop-animation'].includes(item.action.type)"
+              value=""
+              :label="`自身（${partName}）`"
+            />
             <el-option
               v-for="candidate in doc.nodes"
               :key="candidate.id"
               :value="candidate.id"
-              :label="candidate.id === node.id ? `自身（${candidate.name}）` : candidate.name"
+              :label="
+                candidate.id !== node.id
+                  ? candidate.name
+                  : session.ui.selectedPart
+                    ? `整个模型（${candidate.name}）`
+                    : `自身（${candidate.name}）`
+              "
             />
           </UiSelect>
         </div>

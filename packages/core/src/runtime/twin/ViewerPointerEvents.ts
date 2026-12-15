@@ -1,5 +1,5 @@
 import { Vector2, type Intersection, type Object3D } from 'three'
-import { twinBindingTargetKey } from '../../domain/twin'
+import { twinBindingTargetKey, type TwinBindingTarget } from '../../domain/twin'
 import type { ViewerClickHit } from '../../contract/viewerContract'
 
 import { bindingTargetFromObject } from './BindingTargetResolver'
@@ -37,6 +37,7 @@ export class ViewerPointerEvents {
     private readonly onHoverEnter: (event: ViewerClickHit) => void = () => {},
     private readonly onHoverLeave?: (event: ViewerClickHit) => void,
     private readonly hasDoubleClick?: (hit: ViewerClickHit) => boolean,
+    private readonly isInteractivePart?: (target: TwinBindingTarget, hover: boolean) => boolean,
   ) {
     canvas.addEventListener('pointerdown', this.down)
     canvas.addEventListener('pointermove', this.hoverMove)
@@ -106,7 +107,7 @@ export class ViewerPointerEvents {
     if (this.hoverFrame !== null) return
     this.hoverFrame = requestAnimationFrame(() => {
       this.hoverFrame = null
-      const next = this.resolve(this.hoverPoint.x, this.hoverPoint.y)
+      const next = this.resolve(this.hoverPoint.x, this.hoverPoint.y, true)
       const beforeKey = this.hover ? twinBindingTargetKey(this.hover.target) : ''
       const nextKey = next ? twinBindingTargetKey(next.target) : ''
       if (beforeKey === nextKey) return
@@ -123,7 +124,7 @@ export class ViewerPointerEvents {
     if (this.hover) this.onHoverLeave?.(this.hover)
     this.hover = null
   }
-  private resolve(clientX: number, clientY: number): ViewerClickHit | null {
+  private resolve(clientX: number, clientY: number, hover = false): ViewerClickHit | null {
     const roots = typeof this.roots === 'function' ? this.roots() : this.roots
     const rect = this.canvas.getBoundingClientRect()
     if (
@@ -148,12 +149,13 @@ export class ViewerPointerEvents {
       }
       if (!node || chain.some(item => !item.visible)) continue
       const owner = chain.find(item => typeof item.userData.sceneNodeId === 'string')
-      const target = owner ? bindingTargetFromObject(owner) : null
-      if (!target) continue
-      const binding = chain
-        .map(bindingTargetFromObject)
-        .map(item => (item ? this.twin.getBindingByTarget(item) : null))
-        .find(item => item !== null)
+      const ownerTarget = owner ? bindingTargetFromObject(owner) : null
+      if (!ownerTarget) continue
+      // A GLB part can own an interaction even when its device is bound to the whole model.
+      const targets = chain.map(bindingTargetFromObject).filter(item => item !== null)
+      const target =
+        targets.find(item => item.type === 'asset-node' && this.isInteractivePart?.(item, hover)) ?? ownerTarget
+      const binding = targets.map(item => this.twin.getBindingByTarget(item)).find(item => item !== null)
       return { target, bindingTarget: binding?.target, device: binding?.device, bindingId: binding?.id }
     }
     return null

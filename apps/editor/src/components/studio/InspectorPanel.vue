@@ -40,10 +40,6 @@ const nodeTabs = [
   { id: 'effects', label: '特效' },
   { id: 'interactions', label: '交互' },
 ] as const
-function selectTab(tab: (typeof nodeTabs)[number]['id']): void {
-  shell.nodeTab = tab
-  if (model.value && (tab === 'interactions' || tab === 'effects')) session.select([model.value.id])
-}
 const sceneTabs = [
   { id: 'environment', label: '环境' },
   { id: 'data', label: '数据' },
@@ -61,7 +57,7 @@ const sceneTabs = [
           class="s-tab"
           :class="{ 'is-active': shell.nodeTab === tab.id }"
           :data-testid="`inspector-tab-${tab.id}`"
-          @click="selectTab(tab.id)"
+          @click="shell.nodeTab = tab.id"
         >
           {{ tab.label }}
         </button>
@@ -88,7 +84,7 @@ const sceneTabs = [
       <span v-else class="inspector__title">{{ title }}</span>
     </div>
     <div class="s-scroll">
-      <UiRow v-if="model && parts.length && ['properties', 'data'].includes(shell.nodeTab)" label="编辑目标">
+      <UiRow v-if="model && parts.length" label="编辑目标">
         <el-select-v2
           class="s-select"
           aria-label="选择模型部件"

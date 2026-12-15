@@ -24,11 +24,11 @@ import { useSession } from '@/studio/context'
 const props = defineProps<{ nodes: SceneNodeV2[] }>()
 const session = useSession()
 const node = computed(() => (props.nodes.length === 1 ? props.nodes[0]! : null))
-const effects = computed(() => (node.value ? session.effects.effectsFor(node.value.id) : []))
-const rules = computed(() => (node.value ? session.effects.rulesFor(node.value.id) : []))
+const effects = computed(() => (node.value ? session.effects.effectsFor() : []))
+const rules = computed(() => (node.value ? session.effects.rulesFor() : []))
 const binding = computed(() => {
   void session.doc.value
-  return node.value ? session.devices.bindingFor(node.value.id) : undefined
+  return node.value ? session.devices.bindingFor(session.selectedPartTarget ?? node.value.id) : undefined
 })
 const expanded = ref<string | null>(null)
 const picking = ref(false)
@@ -47,9 +47,9 @@ const ruleStatus = computed(() => {
 function add(kind: EffectKind): void {
   const n = node.value
   if (!n) return
-  session.effects.addEffect(n.id, kind)
+  session.effects.addEffect(kind)
   picking.value = false
-  expanded.value = session.effects.effectsFor(n.id).at(-1)?.id ?? null
+  expanded.value = session.effects.effectsFor().at(-1)?.id ?? null
 }
 
 function set<K extends keyof EffectInstance['parameters']>(

@@ -16,11 +16,7 @@ const props = defineProps<{ nodes: SceneNodeV2[] }>()
 const session = useSession()
 const shell = useShell()
 const node = computed(() => (props.nodes.length === 1 ? props.nodes[0]! : null))
-const target = computed(() =>
-  session.ui.selectedPart && node.value
-    ? { type: 'asset-node' as const, instanceId: node.value.id, assetNodeId: session.ui.selectedPart }
-    : (node.value?.id ?? ''),
-)
+const target = computed(() => session.selectedPartTarget ?? node.value?.id ?? '')
 const binding = computed(() => {
   void session.doc.value
   return node.value ? session.devices.bindingFor(target.value) : undefined
