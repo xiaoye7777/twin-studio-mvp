@@ -3,16 +3,16 @@
  * 轮询和「试请求」（probeDataSource）用同一份，保证试出来的结果和实际运行一致。
  */
 import type { HttpDataSourceConfig, SourceMapping } from '../../domain/dataSources'
-import type { TwinBinding, TwinRuntimeValueData } from '../../domain/twin'
+import type { TwinBinding } from '../../domain/twin'
 import type { DataSource, DataSourceConnectionStatus } from './DataSource'
-import { mapDeviceMessages, readPath } from './messageMapping'
+import { mapDeviceMessages, readPath, publishUpdates, type ValueSink } from './messageMapping'
 import { subscriptionMessage } from './WebSocketDataSource'
 
 /** 发一次请求需要的配置。 */
 export type HttpRequestConfig = Pick<HttpDataSourceConfig, 'url' | 'method' | 'withCredentials'> &
   Partial<Pick<HttpDataSourceConfig, 'params' | 'headers' | 'body' | 'envelope' | 'timeout' | 'interval' | 'polling'>>
 
-export interface HttpPollingDataSourceOptions extends HttpRequestConfig {
+export interface HttpPollingDataSourceOptions extends HttpRequestConfig, ValueSink {
   /** 秒。 */
   interval: number
   /** 设备消息在返回值中的位置，如 data.list。 */
@@ -21,7 +21,6 @@ export interface HttpPollingDataSourceOptions extends HttpRequestConfig {
   /** 认证请求头：由运行环境提供，不进场景文件。 */
   requestHeaders?: () => Record<string, string> | Promise<Record<string, string> | undefined> | undefined
   getBindings(): readonly TwinBinding[]
-  setRuntimeValue(bindingId: string, variableKey: string, value: TwinRuntimeValueData): void
   onStatus(status: DataSourceConnectionStatus, error?: string): void
   onMessage?(): void
 }
@@ -139,7 +138,7 @@ export class HttpPollingDataSource implements DataSource {
       })
       if (!this.running || this.controller !== controller) return
       const updates = mapDeviceMessages(readPath(body, options.resultPath), options.getBindings(), options.mapping)
-      for (const update of updates) options.setRuntimeValue(update.bindingId, update.variableKey, update.value)
+      publishUpdates(options, updates)
       options.onStatus('connected', updates.length ? undefined : '请求成功，但返回的数据里没有已绑定设备的值')
       if (updates.length) options.onMessage?.()
     } catch (error) {

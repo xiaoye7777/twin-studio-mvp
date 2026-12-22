@@ -85,10 +85,12 @@ function select(files: File[]): void {
 async function upload(): Promise<void> {
   if (!ready.value || busy.value) return
   busy.value = true
+  let uploaded = false
   error.value = ''
   try {
     for (const row of [...entries.value]) {
       const result = await store.upload(row.file, row.title.trim(), row.thumbnail)
+      uploaded = true
       if (!result.isNew) ElMessage.info(`相同模型已存在：${result.asset.title}`)
       remove(row)
     }
@@ -96,6 +98,7 @@ async function upload(): Promise<void> {
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '上传失败，请重试'
   } finally {
+    if (uploaded) void store.refresh().catch(() => ElMessage.warning('资源库刷新失败，已上传的模型已保留'))
     busy.value = false
   }
 }

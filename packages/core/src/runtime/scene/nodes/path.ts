@@ -166,3 +166,21 @@ export function createPathObject(node: PathNodeV2): Object3D {
   group.add(mesh)
   return group
 }
+
+/** Geometry depends on the path, style and width, not these visual parameters. */
+export function updatePathMaterial(object: Object3D, { path }: PathNodeV2): void {
+  const mesh = object.children[0] as Mesh
+  const material = mesh.material
+  if (material instanceof ShaderMaterial) {
+    material.uniforms.color!.value.set(path.color)
+    material.uniforms.speed!.value = path.speed * 0.5
+    material.uniforms.opacity!.value = path.opacity
+  } else if (material instanceof MeshStandardMaterial) {
+    material.color.set(path.color)
+    material.opacity = path.opacity
+    if (material.transparent !== path.opacity < 1) {
+      material.transparent = path.opacity < 1
+      material.needsUpdate = true
+    }
+  }
+}

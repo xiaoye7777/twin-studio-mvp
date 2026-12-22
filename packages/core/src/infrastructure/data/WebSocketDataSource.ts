@@ -6,9 +6,9 @@
 import type { SourceMapping } from '../../domain/dataSources'
 import type { TwinBinding, TwinRuntimeValueData, TwinVariableDataType } from '../../domain/twin'
 import type { DataSource, DataSourceConnectionStatus } from './DataSource'
-import { mapDeviceMessages, readPath } from './messageMapping'
+import { mapDeviceMessages, readPath, publishUpdates, type ValueSink } from './messageMapping'
 
-export interface WebSocketDataSourceOptions {
+export interface WebSocketDataSourceOptions extends ValueSink {
   url: string
   /** 设备消息在每条推送里的位置；空 = 整条消息。 */
   resultPath?: string
@@ -17,7 +17,6 @@ export interface WebSocketDataSourceOptions {
   heartbeat?: { interval: number; message: string }
   mapping?: SourceMapping
   getBindings(): readonly TwinBinding[]
-  setRuntimeValue(bindingId: string, variableKey: string, value: TwinRuntimeValueData): void
   onStatus(status: DataSourceConnectionStatus, error?: string): void
   onMessage?(): void
 }
@@ -127,7 +126,7 @@ export class WebSocketDataSource implements DataSource {
             this.options.getBindings(),
             this.options.mapping,
           )
-          for (const update of updates) this.options.setRuntimeValue(update.bindingId, update.variableKey, update.value)
+          publishUpdates(this.options, updates)
           this.options.onStatus('connected')
           if (updates.length) this.options.onMessage?.()
         } catch {

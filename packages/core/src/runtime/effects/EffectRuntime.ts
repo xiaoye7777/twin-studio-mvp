@@ -12,6 +12,8 @@ import { createEffectVisual, type EffectVisual, sceneTime } from './effectVisual
 /** What effects need from the engine. */
 export interface EffectHost {
   readonly overlay: Object3D
+  readonly spatialRevision?: number
+  invalidateContent?(): void
   setOutlined(channel: OutlineChannel, objects: readonly Object3D[]): void
   onFrame(listener: (delta: number, elapsed: number) => void): () => void
 }
@@ -33,6 +35,17 @@ interface IsolatedMaterial {
 const wears = (record: IsolatedMaterial): boolean =>
   record.mesh.material === (Array.isArray(record.original) ? record.clones : record.clones[0])
 
+// An in-place edit must update the authored material, not the temporary highlight clone.
+// The next reconcile sees the restored material and re-derives the highlight from it.
+const highlightsByMesh = new WeakMap<Mesh, IsolatedMaterial>()
+export function restoreAuthoredMaterials(object: Object3D): void {
+  object.traverse(mesh => {
+    if (!(mesh instanceof Mesh)) return
+    const record = highlightsByMesh.get(mesh)
+    if (record && wears(record)) mesh.material = record.original
+  })
+}
+
 let activeLoops = 0
 export function getEffectDiagnostics(): { activeLoops: number } {
   return { activeLoops }
@@ -49,7 +62,9 @@ export class EffectRuntime {
   private stopFrame: (() => void) | null = null
   private disposed = false
   readonly unresolved = new Set<string>()
-  private readonly bounds = new Box3()
+  private readonly bounds = new WeakMap<Object3D, { box: Box3; revision: number; frame: number; animated: boolean }>()
+  private readonly minimum = new Vector3(0.01, 0.01, 0.01)
+  private frame = 0
   private readonly size = new Vector3()
   private readonly center = new Vector3()
   constructor(
@@ -168,6 +183,7 @@ export class EffectRuntime {
         if (node instanceof Mesh && !node.userData.editorInternal) byMesh.set(node, effect.instance)
       })
     const signature = (effect: EffectInstance) => JSON.stringify([effect.parameters.color, effect.parameters.opacity])
+    let changed = false
     this.materials = this.materials.filter(record => {
       // The scene may have given the mesh a new material since (a part's material override); then the
       // highlight is re-derived from that one instead of restoring the old original.
@@ -177,7 +193,9 @@ export class EffectRuntime {
         byMesh.delete(record.mesh)
         return true
       }
+      changed = true
       if (worn) record.mesh.material = record.original
+      highlightsByMesh.delete(record.mesh)
       record.clones.forEach(material => material.dispose())
       return false
     })
@@ -193,23 +211,47 @@ export class EffectRuntime {
         return clone
       })
       mesh.material = Array.isArray(original) ? clones : clones[0]!
-      this.materials.push({ mesh, original, clones, signature: signature(effect) })
+      const record = { mesh, original, clones, signature: signature(effect) }
+      this.materials.push(record)
+      highlightsByMesh.set(mesh, record)
+      changed = true
     }
+    if (changed) this.host.invalidateContent?.()
   }
 
   private update(): void {
     const time = sceneTime()
+    const frame = ++this.frame
+    const revision = this.host.spatialRevision ?? frame
     for (const entry of this.visuals) {
       const { target, visual } = entry
       let visible = true
       for (let node: Object3D | null = target; node; node = node.parent) if (!node.visible) visible = false
-      target.updateWorldMatrix(true, true)
-      this.bounds.setFromObject(target, true)
-      visual.object.visible = visible && !this.bounds.isEmpty()
+      if (!visible) {
+        visual.object.visible = false
+        continue
+      }
+      let cached = this.bounds.get(target)
+      if (!cached || cached.revision !== revision) {
+        let animated = false
+        target.traverse(node => {
+          if (node.animations.length) animated = true
+        })
+        for (let p = target.parent; p; p = p.parent) if (p.animations.length) animated = true
+        cached = { box: cached?.box ?? new Box3(), revision, animated, frame: -1 }
+        this.bounds.set(target, cached)
+      }
+      if (cached.frame < 0 || (cached.animated && cached.frame !== frame)) {
+        target.updateWorldMatrix(true, false)
+        cached.box.setFromObject(target, true)
+        cached.frame = frame
+      }
+      const bounds = cached.box
+      visual.object.visible = !bounds.isEmpty()
       if (!visual.object.visible) continue
-      this.bounds.getSize(this.size).max(new Vector3(0.01, 0.01, 0.01))
-      this.bounds.getCenter(this.center)
-      visual.update({ bounds: this.bounds, size: this.size, center: this.center, time })
+      bounds.getSize(this.size).max(this.minimum)
+      bounds.getCenter(this.center)
+      visual.update({ bounds, size: this.size, center: this.center, time })
     }
   }
 
@@ -224,8 +266,10 @@ export class EffectRuntime {
       visual.dispose()
     })
     this.visuals = []
+    if (this.materials.length) this.host.invalidateContent?.()
     for (const record of this.materials) {
       if (wears(record)) record.mesh.material = record.original
+      highlightsByMesh.delete(record.mesh)
       record.clones.forEach(material => material.dispose())
     }
     this.materials = []

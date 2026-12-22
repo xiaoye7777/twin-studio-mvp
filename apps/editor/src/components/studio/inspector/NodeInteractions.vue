@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { MousePointerClick, Plus, Trash2 } from 'lucide-vue-next'
+import { ChevronDown, MousePointerClick, Plus, Trash2 } from 'lucide-vue-next'
 import { computed } from 'vue'
 import {
   animationPlayModeLabels,
@@ -40,6 +40,22 @@ const partName = computed(() => {
   return object?.userData.name || object?.name || part.assetNodeId
 })
 const doc = computed(() => session.doc.value)
+const sceneOptions = computed(() =>
+  doc.value.nodes.map(candidate => ({
+    value: candidate.id,
+    label:
+      candidate.id !== node.value?.id
+        ? candidate.name
+        : session.ui.selectedPart
+          ? `整个模型（${candidate.name}）`
+          : `自身（${candidate.name}）`,
+  })),
+)
+const targetOptions = computed(() =>
+  session.ui.selectedPart
+    ? [{ value: '', label: `自身（${partName.value}）` }, ...sceneOptions.value]
+    : sceneOptions.value,
+)
 /** Actions that act on an object and so may point at another one. */
 const targetable = new Set([
   'select',
@@ -268,25 +284,23 @@ function actionTargetId(item: SceneInteraction): string {
         </template>
         <div v-if="targetable.has(item.action.type)" class="ix__param">
           <span>作用于</span>
-          <UiSelect aria-label="作用于" :model-value="targetValue(item)" @update:model-value="setTarget(item, $event)">
-            <el-option
-              v-if="session.ui.selectedPart && !['play-animation', 'stop-animation'].includes(item.action.type)"
-              value=""
-              :label="`自身（${partName}）`"
-            />
-            <el-option
-              v-for="candidate in doc.nodes"
-              :key="candidate.id"
-              :value="candidate.id"
-              :label="
-                candidate.id !== node.id
-                  ? candidate.name
-                  : session.ui.selectedPart
-                    ? `整个模型（${candidate.name}）`
-                    : `自身（${candidate.name}）`
-              "
-            />
-          </UiSelect>
+          <el-select-v2
+            show-arrow
+            class="s-select"
+            aria-label="作用于"
+            filterable
+            :options="['play-animation', 'stop-animation'].includes(item.action.type) ? sceneOptions : targetOptions"
+            :model-value="targetValue(item)"
+            :empty-values="[undefined, null]"
+            :suffix-icon="ChevronDown"
+            :item-height="30"
+            :persistent="false"
+            placement="bottom-start"
+            :fallback-placements="['top-start']"
+            :offset="9"
+            popper-class="s-select-popup"
+            @update:model-value="setTarget(item, $event)"
+          />
         </div>
       </div>
       <p v-if="items.length" class="ix__note s-hint">交互在「预览」模式和数据大屏中生效。</p>

@@ -58,11 +58,25 @@ const rowsOf = (payload: unknown): unknown[] => (Array.isArray(payload) ? payloa
 const textOf = (value: unknown): string | null =>
   typeof value === 'string' || typeof value === 'number' ? String(value) : null
 
-/** 这条数据属于哪些绑定。设备编号字段留空：接口专用于「涉及设备」，每条都算它们的。 */
-function bindingsOfRow(row: Record<string, unknown>, bindings: readonly TwinBinding[], deviceField: string) {
-  if (!deviceField) return bindings
-  const deviceId = textOf(readPath(row, deviceField))
-  return deviceId ? bindings.filter(binding => binding.device.id === deviceId) : []
+export function bindingsByDevice(bindings: readonly TwinBinding[]) {
+  const devices = new Map<string, TwinBinding[]>()
+  for (const binding of bindings) {
+    const list = devices.get(binding.device.id) ?? []
+    list.push(binding)
+    devices.set(binding.device.id, list)
+  }
+  return devices
+}
+
+export interface ValueSink {
+  setRuntimeValue(bindingId: string, variableKey: string, value: TwinRuntimeValueData): void
+  setRuntimeValues?(updates: readonly DeviceValueUpdate[]): void
+}
+
+export function publishUpdates(sink: ValueSink, updates: readonly DeviceValueUpdate[]) {
+  if (!updates.length) return
+  if (sink.setRuntimeValues) sink.setRuntimeValues(updates)
+  else for (const update of updates) sink.setRuntimeValue(update.bindingId, update.variableKey, update.value)
 }
 
 /** 接口里的字段名：对照表里有就用它，否则和变量键同名。 */
@@ -92,15 +106,17 @@ export function mapDeviceMessages(
   const format = mapping?.format ?? 'device-row'
   const deviceField = mapping?.deviceField ?? DEFAULT_DEVICE_FIELD
 
+  const devices = bindingsByDevice(bindings)
+  const bindingsOfRow = (row: Record<string, unknown>) => {
+    if (!deviceField) return bindings
+    const deviceId = textOf(readPath(row, deviceField))
+    return deviceId ? (devices.get(deviceId) ?? []) : []
+  }
   if (format === 'device-map') {
     if (!isRecord(payload)) return []
     return Object.entries(payload).flatMap(([deviceId, row]) => {
       const values = mapping?.valuesPath ? readPath(row, mapping.valuesPath) : row
-      return readValues(
-        values,
-        bindings.filter(binding => binding.device.id === deviceId),
-        mapping,
-      )
+      return readValues(values, devices.get(deviceId) ?? [], mapping)
     })
   }
 
@@ -111,7 +127,7 @@ export function mapDeviceMessages(
       if (!isRecord(row)) return []
       const metric = textOf(readPath(row, metricField))
       if (metric === null) return []
-      return bindingsOfRow(row, bindings, deviceField).flatMap(binding =>
+      return bindingsOfRow(row).flatMap(binding =>
         binding.variables.flatMap(variable => {
           if (fieldOf(variable.key, mapping) !== metric) return []
           const value = coerce(readPath(row, valueField), variable.dataType)
@@ -124,7 +140,7 @@ export function mapDeviceMessages(
   return rowsOf(payload).flatMap(row => {
     if (!isRecord(row)) return []
     const values = mapping?.valuesPath ? readPath(row, mapping.valuesPath) : isRecord(row.values) ? row.values : row
-    return readValues(values, bindingsOfRow(row, bindings, deviceField), mapping)
+    return readValues(values, bindingsOfRow(row), mapping)
   })
 }
 

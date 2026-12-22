@@ -17,7 +17,9 @@ export const useAssetStore = defineStore('assets', () => {
 
   async function upload(file: File, title: string, thumbnail: Blob | null) {
     const result = await assetRepository.uploadFile(file, 'model', { title, thumbnail })
-    await refresh()
+    const index = assets.value.findIndex(item => item.id === result.asset.id)
+    if (index < 0) assets.value.unshift(result.asset)
+    else assets.value[index] = result.asset
     return result
   }
 

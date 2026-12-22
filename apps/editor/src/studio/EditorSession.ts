@@ -133,6 +133,7 @@ export class EditorSession {
   private previewInteractions: InteractionRuntime | null = null
   private readonly statsTimer: ReturnType<typeof setInterval>
   private gizmoIds: string[] = []
+  private saveAttempt: { snapshot: SceneDocumentV2; document: SceneDocumentV2 } | null = null
   /** 已关闭：异步工作（截图、悬停检测）看到它就停止。 */
   disposed = false
 
@@ -166,9 +167,11 @@ export class EditorSession {
       onScale: (factor, center) => {
         if (dragStart) this.applyUniformScale(dragStart, factor, center)
       },
-      onEnd: () => {
+      onEnd: changed => {
         dragStart = null
         this.store.seal()
+        // A final pointer move may already have been flushed while controls were still dragging.
+        if (changed) void this.sync.settled().then(() => this.refreshSelectionVisuals())
       },
     })
     this.gizmo.setMode('translate')
@@ -197,6 +200,7 @@ export class EditorSession {
       this.store.reset(document)
       const { warnings } = await this.sync.mount(this.store.document)
       if (this.disposed) return
+      this.ui.syncRevision++
       this.ui.warnings = warnings
       this.panelLayer.setDocument(this.store.document)
       this.dataRuntime.initialize(this.projectId, document.bindings)
@@ -282,11 +286,29 @@ export class EditorSession {
 
   private onDocumentChange(change: DocumentChange<SceneDocumentV2>): void {
     const { document: next, previous } = change
+    this.saveAttempt = null
     this.doc.value = next
     this.ui.canUndo = this.store.canUndo
     this.ui.canRedo = this.store.canRedo
     this.ui.undoLabel = this.store.undoLabel ?? ''
     this.ui.redoLabel = this.store.redoLabel ?? ''
+    // open() mounts the initial snapshot itself. Subsequent reloads still need a full sync.
+    if (change.origin === 'reset' && !this.ui.ready) return
+    if (
+      change.patches.length &&
+      change.patches.every(({ path }) => path[0] === 'nodes' && typeof path[1] === 'number' && path[2] === 'transform')
+    ) {
+      this.ui.saveState = this.store.isDirty ? 'unsaved' : 'saved'
+      void this.sync
+        .updateTransforms(
+          next,
+          change.patches.map(p => p.path[1] as number),
+        )
+        .then(() => {
+          if (!this.disposed && this.doc.value === next && !this.gizmo.dragging) this.refreshSelectionVisuals()
+        })
+      return
+    }
     void this.sync.update(next).then(({ warnings }) => {
       if (this.disposed) return
       if (warnings.length) this.ui.warnings = warnings
@@ -365,13 +387,19 @@ export class EditorSession {
 
   /** 绝不保存读取时会被拒绝的文档，否则这个场景就再也打不开了。 */
   private documentToSave(current: SceneDocumentV2): SceneDocumentV2 {
-    return loadSceneDocument({
+    // Retrying a failed PUT must keep its updatedAt as well as its saveId.
+    if (this.saveAttempt?.snapshot === current && this.saveAttempt.document.metadata.name === this.deps.projectName)
+      return this.saveAttempt.document
+    const document = loadSceneDocument({
       ...current,
       metadata: { ...current.metadata, name: this.deps.projectName, updatedAt: new Date().toISOString() },
     }).document
+    this.saveAttempt = { snapshot: current, document }
+    return document
   }
 
   private afterSave(saved: SceneDocumentV2): void {
+    if (this.saveAttempt?.snapshot === saved) this.saveAttempt = null
     if (this.store.document === saved) this.store.markSaved()
     this.ui.saveState = this.store.isDirty ? 'unsaved' : 'saved'
     this.ui.saveError = ''
@@ -545,15 +573,17 @@ export class EditorSession {
 
   private applyGizmo(worlds: Matrix4[]): void {
     const ids = this.gizmoIds
+    const snapshot = this.doc.value
+    const indices = new Map(snapshot.nodes.map((node, index) => [node.id, index]))
     const label = this.ui.tool === 'rotate' ? '旋转' : this.ui.tool === 'scale' ? '缩放' : '移动'
     this.edit(
       label,
       draft => {
         ids.forEach((id, index) => {
-          const node = nodeById(draft, id)
+          const node = draft.nodes[indices.get(id)!]
           const world = worlds[index]
           if (!node || !world) return
-          node.transform = transformOf(worldMatrixOf(draft, node.parentId).invert().multiply(world))
+          node.transform = transformOf(worldMatrixOf(snapshot, node.parentId).invert().multiply(world))
         })
       },
       { coalesceKey: `gizmo:${ids.join(',')}` },
@@ -562,12 +592,13 @@ export class EditorSession {
 
   private applyUniformScale(start: SceneDocumentV2, factor: number, center: Vector3): void {
     const ids = this.gizmoIds
+    const indices = new Map(this.doc.value.nodes.map((node, index) => [node.id, index]))
     this.edit(
       '缩放',
       draft => {
         for (const id of ids) {
           const original = nodeById(start, id)
-          const node = nodeById(draft, id)
+          const node = draft.nodes[indices.get(id)!]
           if (!node || !original) continue
           node.transform.scale = new Vector3(...original.transform.scale).multiplyScalar(factor).toArray()
           if (ids.length === 1) continue

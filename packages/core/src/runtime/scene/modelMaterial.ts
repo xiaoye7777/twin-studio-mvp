@@ -50,6 +50,8 @@ function applyModelMaterial(target: Material, source: Material, look: ModelMater
 export class ModelMaterials {
   private readonly originals = new Map<Mesh, Material | Material[]>()
   private readonly copies = new Map<string, Material>()
+  private readonly slots = new WeakMap<Mesh, string[]>()
+  private readonly uses = new Map<string, number>()
 
   // Imported originals are shared and never edited. Only inspect a subtree on its first selection.
   private readonly baseMaterials = new WeakMap<Object3D, { first?: Material & Look; textured: boolean }>()
@@ -87,9 +89,27 @@ export class ModelMaterials {
     }
   }
 
-  apply(look?: ModelMaterial, overrides?: Record<string, { material?: ModelMaterial }>): void {
+  apply(
+    look?: ModelMaterial,
+    overrides?: Record<string, { material?: ModelMaterial }>,
+    roots?: readonly Object3D[],
+  ): void {
     const updated = new Set<string>()
-    for (const [mesh, original] of this.originals) {
+    const changed = new Set<Mesh>()
+    if (roots)
+      for (const root of roots)
+        root.traverse(object => {
+          if (object instanceof Mesh && this.originals.has(object)) changed.add(object)
+        })
+    const unused = new Set<string>()
+    for (const mesh of roots ? changed : this.originals.keys()) {
+      const original = this.originals.get(mesh)!
+      for (const key of this.slots.get(mesh) ?? []) {
+        const remaining = this.uses.get(key)! - 1
+        this.uses.set(key, remaining)
+        if (!remaining) unused.add(key)
+      }
+      this.slots.delete(mesh)
       let effective = look
       const keys: string[] = []
       if (overrides) {
@@ -108,8 +128,12 @@ export class ModelMaterials {
         mesh.material = original
         continue
       }
+      const slots: string[] = []
+      this.slots.set(mesh, slots)
       const copyOf = (source: Material) => {
         const key = JSON.stringify([source.uuid, ...keys])
+        slots.push(key)
+        this.uses.set(key, (this.uses.get(key) ?? 0) + 1)
         let copy = this.copies.get(key)
         if (!copy) {
           copy = source.clone()
@@ -123,9 +147,10 @@ export class ModelMaterials {
       }
       mesh.material = Array.isArray(original) ? original.map(copyOf) : copyOf(original)
     }
-    for (const [key, copy] of this.copies)
-      if (!updated.has(key)) {
-        copy.dispose()
+    for (const key of unused)
+      if (!this.uses.get(key)) {
+        this.copies.get(key)?.dispose()
+        this.uses.delete(key)
         this.copies.delete(key)
       }
   }
@@ -133,5 +158,6 @@ export class ModelMaterials {
   dispose(): void {
     for (const material of this.copies.values()) material.dispose()
     this.copies.clear()
+    this.uses.clear()
   }
 }

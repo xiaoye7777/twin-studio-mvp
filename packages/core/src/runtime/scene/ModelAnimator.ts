@@ -41,7 +41,9 @@ export class ModelAnimator {
   }
 
   get active(): boolean {
-    return this.action !== null || this.triggered.size > 0 || this.fading.size > 0
+    if (this.fading.size || (this.action && !this.action.paused)) return true
+    for (const item of this.triggered.values()) if (!item.action.paused) return true
+    return false
   }
 
   /** Applies a node's settings. Call after the model's pose (overrides) has been applied. */

@@ -94,8 +94,23 @@ export class DocumentStore<D extends Objectish> {
     const top = this.undoStack.at(-1)
     const merge = options.coalesceKey !== undefined && top && !top.sealed && top.coalesceKey === options.coalesceKey
     if (merge) {
-      top.patches.push(...patches)
-      top.inversePatches = [...inversePatches, ...top.inversePatches]
+      // A drag replaces the same fields repeatedly. Keep its first inverse and final values.
+      const sameFields =
+        patches.length === top.patches.length &&
+        patches.every((p, i) => {
+          const earlier = top.patches[i]!
+          return (
+            p.op === 'replace' &&
+            earlier.op === 'replace' &&
+            p.path.length === earlier.path.length &&
+            p.path.every((segment, j) => earlier.path[j] === segment)
+          )
+        })
+      if (sameFields) top.patches = patches
+      else {
+        top.patches.push(...patches)
+        top.inversePatches = [...inversePatches, ...top.inversePatches]
+      }
     } else {
       this.undoStack.push({ label, patches, inversePatches, coalesceKey: options.coalesceKey, sealed: false })
       if (this.undoStack.length > this.historyLimit) this.dropOldest()

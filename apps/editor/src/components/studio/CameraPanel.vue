@@ -66,7 +66,14 @@ function finishRename(id: string, event: Event): void {
           :aria-label="`切换到 ${bookmark.name}`"
           @click.stop="session.cameras.flyTo(bookmark.id)"
         >
-          <img v-if="bookmark.thumbnail" class="camera__image" :src="bookmark.thumbnail" alt="" />
+          <img
+            v-if="bookmark.thumbnail"
+            loading="lazy"
+            decoding="async"
+            class="camera__image"
+            :src="bookmark.thumbnail"
+            alt=""
+          />
           <span v-else class="camera__image camera__image--blank" />
         </button>
         <div class="camera__name" @click.stop>

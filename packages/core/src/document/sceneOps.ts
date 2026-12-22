@@ -46,45 +46,66 @@ export function createEmptyDocument(projectId: string, name: string): Doc {
 
 // ---------------------------------------------------------------- hierarchy
 
+// Only immutable snapshots may share an index. Immer drafts can splice and reorder nodes.
+const snapshots = new WeakMap<Node[], Map<string, Node>>()
+function indexNodes(nodes: Node[]) {
+  const cached = snapshots.get(nodes)
+  if (cached) return cached
+  const byId = new Map(nodes.map(node => [node.id, node]))
+  if (Object.isFrozen(nodes)) snapshots.set(nodes, byId)
+  return byId
+}
+
 export function nodeById(doc: Doc, id: string): Node | undefined {
-  return doc.nodes.find(node => node.id === id)
+  return Object.isFrozen(doc.nodes) ? indexNodes(doc.nodes).get(id) : doc.nodes.find(node => node.id === id)
 }
 
 export function childrenOf(doc: Doc, parentId: string | null): Node[] {
   return doc.nodes.filter(node => node.parentId === parentId)
 }
 
-/** The node and everything below it. */
-export function subtreeIds(doc: Doc, id: string): Set<string> {
-  const result = new Set([id])
-  let grew = true
-  while (grew) {
-    grew = false
-    for (const node of doc.nodes) {
-      if (node.parentId && result.has(node.parentId) && !result.has(node.id)) {
-        result.add(node.id)
-        grew = true
-      }
-    }
+/** Traverse all requested subtrees in one pass, including out-of-order children. */
+export function descendants(doc: Doc, ids: readonly string[]): Set<string> {
+  const children = new Map<string, string[]>()
+  for (const node of doc.nodes) {
+    if (!node.parentId) continue
+    const list = children.get(node.parentId) ?? []
+    list.push(node.id)
+    children.set(node.parentId, list)
   }
+  const result = new Set(ids)
+  for (const id of result) for (const child of children.get(id) ?? []) result.add(child)
   return result
 }
 
+export function subtreeIds(doc: Doc, id: string): Set<string> {
+  return descendants(doc, [id])
+}
+
 /** Ancestors from the root down to (excluding) the node. */
-export function ancestorIds(doc: Doc, id: string): string[] {
+function ancestors(find: (id: string) => Node | undefined, id: string): string[] {
   const chain: string[] = []
-  let current = nodeById(doc, id)?.parentId ?? null
+  let current = find(id)?.parentId
   while (current) {
-    chain.unshift(current)
-    current = nodeById(doc, current)?.parentId ?? null
+    chain.push(current)
+    current = find(current)?.parentId
   }
-  return chain
+  return chain.reverse()
+}
+
+export function ancestorIds(doc: Doc, id: string): string[] {
+  return ancestors(key => nodeById(doc, key), id)
 }
 
 /** Drops ids whose ancestor is also in the list, so operations apply once per subtree. */
 export function topmost(doc: Doc, ids: readonly string[]): string[] {
+  if (ids.length < 2) return [...ids]
+  return topmostIn(indexNodes(doc.nodes), ids)
+}
+
+function topmostIn(index: Map<string, Node>, ids: readonly string[]) {
   const set = new Set(ids)
-  return ids.filter(id => !ancestorIds(doc, id).some(ancestor => set.has(ancestor)))
+  return [...set].filter(id => !ancestors(key => index.get(key), id).some(ancestor => set.has(ancestor)))
 }
 
 export function isLockedOrHidden(doc: Doc, id: string): { locked: boolean; hidden: boolean } {
@@ -124,10 +145,14 @@ export function transformOf(matrix: Matrix4): Transform {
 
 /** A node's world matrix, composed from the document alone. */
 export function worldMatrixOf(doc: Doc, id: string | null): Matrix4 {
+  return worldMatrix(key => nodeById(doc, key), id)
+}
+
+function worldMatrix(find: (id: string) => Node | undefined, id: string | null) {
   const matrix = new Matrix4()
   if (!id) return matrix
-  for (const nodeId of [...ancestorIds(doc, id), id]) {
-    const node = nodeById(doc, nodeId)
+  for (const nodeId of [...ancestors(find, id), id]) {
+    const node = find(nodeId)
     if (node) matrix.multiply(matrixOf(node.transform))
   }
   return matrix
@@ -137,8 +162,7 @@ export function worldMatrixOf(doc: Doc, id: string | null): Matrix4 {
 
 /** 删除节点和它的子树，连带删掉绑在上面的设备；关联了被删对象的面板解除关联。返回删除的 id。 */
 export function removeNodes(draft: Doc, ids: readonly string[]): Set<string> {
-  const removed = new Set<string>()
-  for (const id of ids) for (const nodeId of subtreeIds(draft, id)) removed.add(nodeId)
+  const removed = descendants(draft, ids)
   draft.nodes = draft.nodes.filter(node => !removed.has(node.id))
   draft.bindings = draft.bindings.filter(binding => !removed.has(targetNodeId(binding.target)))
   if (draft.effects) draft.effects = draft.effects.filter(effect => !removed.has(targetNodeId(effect.target)))
@@ -161,36 +185,50 @@ export function removeNodes(draft: Doc, ids: readonly string[]): Set<string> {
  * 面板和它关联的对象一起复制时，副本关联副本。返回新的顶层 id。
  */
 export function duplicateNodes(draft: Doc, ids: readonly string[], offset: [number, number, number]): string[] {
-  const top = topmost(draft, ids)
-  const created: string[] = []
+  if (!ids.length) return []
+  const nodes = draft.nodes
+  const byId = indexNodes(nodes)
+  const selected = new Set(ids)
+  // Group in document order. Resolve all IDs before copying cross-subtree references.
+  const groups = new Map<string, Node[]>()
   const remap = new Map<string, string>()
-  for (const id of top) {
-    const subtree = subtreeIds(draft, id)
-    const originals = draft.nodes.filter(node => subtree.has(node.id))
-    for (const node of originals) remap.set(node.id, newId(node.kind === 'model' ? 'instance' : 'node'))
+  for (const node of nodes) {
+    let root: string | undefined
+    for (let n: Node | undefined = node; n; n = n.parentId ? byId.get(n.parentId) : undefined)
+      if (selected.has(n.id)) root = n.id
+    if (!root) continue
+    const group = groups.get(root) ?? []
+    group.push(node)
+    groups.set(root, group)
+    remap.set(node.id, newId(node.kind === 'model' ? 'instance' : 'node'))
+  }
+  if (!groups.size) return []
+  const allocate = nameAllocator(draft)
+  const after = new Map<string, Node[]>()
+  const created: string[] = []
+  for (const id of selected) {
+    const originals = groups.get(id)
+    if (!originals) continue
     const copies = originals.map(node => {
-      const copy = plain(node) as Node
+      const copy = plain(node)
       copy.id = remap.get(node.id)!
-      copy.parentId = node.id === id ? node.parentId : remap.get(node.parentId!)!
       if (node.id === id) {
-        copy.name = uniqueName(draft, `${node.name}`)
-        copy.transform.position = copy.transform.position.map((value, axis) => value + offset[axis]!) as [
-          number,
-          number,
-          number,
-        ]
-      }
+        copy.name = allocate(node.name)
+        for (const axis of [0, 1, 2] as const) copy.transform.position[axis] += offset[axis]
+      } else copy.parentId = remap.get(node.parentId!)!
+      if (copy.kind === 'panel' && copy.panel.targetNodeId)
+        copy.panel.targetNodeId = remap.get(copy.panel.targetNodeId) ?? copy.panel.targetNodeId
       return copy
     })
-    const last = Math.max(...originals.map(node => draft.nodes.findIndex(item => item.id === node.id)))
-    draft.nodes.splice(last + 1, 0, ...copies)
+    after.set(originals.at(-1)!.id, copies)
     created.push(remap.get(id)!)
   }
-  for (const copyId of remap.values()) {
-    const copy = nodeById(draft, copyId)
-    const target = copy?.kind === 'panel' ? copy.panel.targetNodeId : undefined
-    if (copy?.kind === 'panel' && target && remap.has(target)) copy.panel.targetNodeId = remap.get(target)!
+  const next: Node[] = []
+  for (const node of nodes) {
+    next.push(node)
+    for (const copy of after.get(node.id) ?? []) next.push(copy)
   }
+  draft.nodes = next
   if (draft.effects?.length) draft.effects.push(...copyEffects(draft.effects, remap))
   if (draft.interactions?.length) draft.interactions.push(...copyInteractions(draft.interactions, remap))
   return created
@@ -230,51 +268,68 @@ export function copyInteractions(
 }
 
 export function uniqueName(doc: Doc, base: string): string {
+  return nameAllocator(doc)(base)
+}
+
+export function nameAllocator(doc: Doc) {
   const names = new Set(doc.nodes.map(node => node.name))
-  const stem = base.replace(/\s\d+$/, '')
-  if (!names.has(base)) return base
-  for (let index = 2; ; index++) if (!names.has(`${stem} ${index}`)) return `${stem} ${index}`
+  const counters = new Map<string, number>()
+  return (base: string) => {
+    let name = base
+    if (names.has(base)) {
+      const stem = base.replace(/\s\d+$/, '')
+      let index = counters.get(stem) ?? 2
+      while (names.has(stem + ' ' + index)) index++
+      name = stem + ' ' + index
+      counters.set(stem, index + 1)
+    }
+    names.add(name)
+    return name
+  }
 }
 
 /** Moves nodes under a new parent, keeping where they are in the world. */
 export function reparentNodes(draft: Doc, ids: readonly string[], parentId: string | null, beforeId?: string): void {
-  const parentKind = parentId === null ? null : (nodeById(draft, parentId)?.kind ?? null)
-  const moving = topmost(draft, ids).filter(id => {
-    if (!canParent(parentKind, nodeById(draft, id)!.kind)) return false
-    if (parentId === null) return true
-    // Never into itself or its own subtree.
-    return !subtreeIds(draft, id).has(parentId)
+  const byId = indexNodes(draft.nodes)
+  const find = (id: string) => byId.get(id)
+  const parentKind = parentId === null ? null : (find(parentId)?.kind ?? null)
+  const forbidden = new Set(parentId ? [parentId, ...ancestors(find, parentId)] : [])
+  const entries = topmostIn(byId, ids).flatMap(id => {
+    const node = find(id)
+    return node && !forbidden.has(id) && canParent(parentKind, node.kind) ? [node] : []
   })
-  if (!moving.length) return
-  const parentInverse = worldMatrixOf(draft, parentId).invert()
-  for (const id of moving) {
-    const node = nodeById(draft, id)!
-    const world = worldMatrixOf(draft, id)
-    node.transform = transformOf(parentInverse.clone().multiply(world))
+  if (!entries.length) return
+  const parentInverse = worldMatrix(find, parentId).invert()
+  const moving = new Set<string>()
+  for (const node of entries) {
+    moving.add(node.id)
+    node.transform = transformOf(parentInverse.clone().multiply(worldMatrix(find, node.id)))
     node.parentId = parentId
   }
-  // Sibling order: place the moved nodes before `beforeId`, or after the parent's last child.
-  const entries = moving.map(id => draft.nodes.find(node => node.id === id)!)
-  draft.nodes = draft.nodes.filter(node => !moving.includes(node.id))
-  let index = beforeId ? draft.nodes.findIndex(node => node.id === beforeId) : -1
+  // Sibling order: place the moved nodes before beforeId, or after the parent's last child.
+  const remaining = draft.nodes.filter(node => !moving.has(node.id))
+  let index = beforeId ? remaining.findIndex(node => node.id === beforeId) : -1
   if (index < 0) {
-    const siblings = draft.nodes.map((node, at) => (node.parentId === parentId ? at : -1)).filter(at => at >= 0)
-    const parentIndex = parentId ? draft.nodes.findIndex(node => node.id === parentId) : -1
-    index = Math.max(parentIndex, ...siblings) + 1
+    index = 0
+    remaining.forEach((node, i) => {
+      if (node.id === parentId || node.parentId === parentId) index = i + 1
+    })
   }
-  draft.nodes.splice(index, 0, ...entries)
+  draft.nodes = [...remaining.slice(0, index), ...entries, ...remaining.slice(index)]
 }
 
 /** Wraps nodes in a new group placed at their centre. Returns the group id. */
 export function groupNodes(draft: Doc, ids: readonly string[], name = '分组'): string | null {
   // 面板只能待在标签组里，不参与编组。
-  const top = topmost(draft, ids).filter(id => nodeById(draft, id)?.kind !== 'panel')
+  const byId = indexNodes(draft.nodes)
+  const find = (id: string) => byId.get(id)
+  const top = topmostIn(byId, ids).filter(id => find(id) && find(id)?.kind !== 'panel')
   if (!top.length) return null
-  const parents = new Set(top.map(id => nodeById(draft, id)!.parentId))
+  const parents = new Set(top.map(id => find(id)!.parentId))
   const parentId = parents.size === 1 ? [...parents][0]! : null
-  const parentInverse = worldMatrixOf(draft, parentId).invert()
+  const parentInverse = worldMatrix(find, parentId).invert()
   const center = new Vector3()
-  for (const id of top) center.add(new Vector3().setFromMatrixPosition(worldMatrixOf(draft, id)))
+  for (const id of top) center.add(new Vector3().setFromMatrixPosition(worldMatrix(find, id)))
   center.divideScalar(top.length).applyMatrix4(parentInverse)
   const group: Node = {
     id: newId('group'),
@@ -285,7 +340,8 @@ export function groupNodes(draft: Doc, ids: readonly string[], name = '分组'):
     visible: true,
     locked: false,
   }
-  const firstIndex = Math.min(...top.map(id => draft.nodes.findIndex(node => node.id === id)))
+  const selected = new Set(top)
+  const firstIndex = draft.nodes.findIndex(node => selected.has(node.id))
   draft.nodes.splice(firstIndex, 0, group)
   reparentNodes(draft, top, group.id)
   return group.id

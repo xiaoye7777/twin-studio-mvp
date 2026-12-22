@@ -65,6 +65,7 @@ export class TransformGizmo {
   private starts: Matrix4[] = []
   private scaleStart = 1
   private moved = false
+  private pendingFrame: number | null = null
   /** True from pointer-down on a handle until the pointer-up after it (lets clicks ignore gizmo drags). */
   active = false
 
@@ -101,21 +102,30 @@ export class TransformGizmo {
       this.handlers.onStart()
     })
     this.controls.addEventListener('objectChange', () => {
-      if (!this.objects.length) return
-      this.moved = true
-      if (this.controls.mode === 'scale') {
-        this.handlers.onScale(this.pivot.scale.x / this.scaleStart, this.pivot.position)
-        return
-      }
-      this.pivot.updateMatrixWorld(true)
-      const delta = this.pivot.matrixWorld.clone().multiply(this.pivotStart.clone().invert())
-      this.handlers.onChange({ worlds: this.starts.map(start => delta.clone().multiply(start)) })
+      if (this.active && this.pendingFrame === null) this.pendingFrame = requestAnimationFrame(this.flush)
     })
     this.controls.addEventListener('mouseUp', () => {
+      if (this.pendingFrame !== null) {
+        cancelAnimationFrame(this.pendingFrame)
+        this.flush()
+      }
       this.handlers.onEnd(this.moved)
       // Clear after the click event that follows this pointer-up has been ignored.
       setTimeout(() => (this.active = false), 0)
     })
+  }
+
+  private readonly flush = () => {
+    this.pendingFrame = null
+    if (!this.objects.length) return
+    this.moved = true
+    if (this.controls.mode === 'scale') {
+      this.handlers.onScale(this.pivot.scale.x / this.scaleStart, this.pivot.position)
+      return
+    }
+    this.pivot.updateMatrixWorld(true)
+    const delta = this.pivot.matrixWorld.clone().multiply(this.pivotStart.clone().invert())
+    this.handlers.onChange({ worlds: this.starts.map(start => delta.clone().multiply(start)) })
   }
 
   get dragging(): boolean {
@@ -168,6 +178,7 @@ export class TransformGizmo {
   }
 
   dispose(): void {
+    if (this.pendingFrame !== null) cancelAnimationFrame(this.pendingFrame)
     this.controls.detach()
     this.controls.getHelper().removeFromParent()
     this.controls.dispose()

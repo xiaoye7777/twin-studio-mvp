@@ -3,7 +3,7 @@
  * 值只在内存里，不写进文档；runtimeRevision 每次有新值加一，界面据此更新。
  * dataSourceStates 是每个接口的状态；dataSourceStatus 等是汇总（只要有一个接口连着就是 connected）。
  */
-import { ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import {
   twinBindingTargetKey,
   type TwinBinding,
@@ -12,7 +12,12 @@ import {
   type TwinRuntimeValue,
   type TwinRuntimeValueData,
 } from '../../domain/twin'
-import type { DataSourceConnectionStatus, DataSourceRuntimeState, DataSourceType } from '../../infrastructure/data'
+import type {
+  DeviceValueUpdate,
+  DataSourceConnectionStatus,
+  DataSourceRuntimeState,
+  DataSourceType,
+} from '../../infrastructure/data'
 
 function cloneBinding(binding: TwinBinding): TwinBinding {
   return {
@@ -88,13 +93,14 @@ export function createTwinState(onConfigurationChanged: () => void = () => {}) {
     dataSourceStates.value = []
   }
 
+  const byTarget = computed(() => new Map(bindings.value.map(item => [twinBindingTargetKey(item.target), item])))
+  const byId = computed(() => new Map(bindings.value.map(item => [item.id, item])))
   function getBindingByTarget(target: TwinBindingTarget): TwinBinding | null {
-    const key = twinBindingTargetKey(target)
-    return bindings.value.find(binding => twinBindingTargetKey(binding.target) === key) ?? null
+    return byTarget.value.get(twinBindingTargetKey(target)) ?? null
   }
 
   function getBindingById(bindingId: string): TwinBinding | null {
-    return bindings.value.find(binding => binding.id === bindingId) ?? null
+    return byId.value.get(bindingId) ?? null
   }
 
   function upsertBinding(binding: TwinBinding): void {
@@ -159,17 +165,42 @@ export function createTwinState(onConfigurationChanged: () => void = () => {}) {
     value: TwinRuntimeValueData,
     sourceId?: string,
   ): void {
-    runtimeValues.value = {
-      ...runtimeValues.value,
-      [runtimeValueKey(bindingId, variableKey)]: {
-        bindingId,
-        variableKey,
-        value,
-        updatedAt: new Date().toISOString(),
-        sourceId,
-      },
+    setRuntimeValues([{ bindingId, variableKey, value }], sourceId)
+  }
+
+  /** One snapshot per message. Repeated samples for the same channel must remain observable in order. */
+  function setRuntimeValues(updates: readonly DeviceValueUpdate[], sourceId?: string): void {
+    if (!updates.length) return
+    let values = { ...runtimeValues.value }
+    const seen = new Set<string>()
+    const updatedAt = new Date().toISOString()
+    for (const update of updates) {
+      const key = runtimeValueKey(update.bindingId, update.variableKey)
+      if (seen.has(key)) {
+        runtimeValues.value = values
+        runtimeRevision.value++
+        values = { ...values }
+        seen.clear()
+      }
+      seen.add(key)
+      values[key] = { ...update, sourceId, updatedAt }
     }
-    runtimeRevision.value += 1
+    runtimeValues.value = values
+    runtimeRevision.value++
+  }
+
+  function resolveBindings(resolve: (binding: TwinBinding) => boolean): void {
+    const previous = resolutionByBindingId.value
+    const next: Record<string, TwinBindingResolution> = {}
+    let changed = Object.keys(previous).length !== bindings.value.length
+    for (const binding of bindings.value) {
+      next[binding.id] = resolve(binding) ? 'resolved' : 'unresolved'
+      changed ||= previous[binding.id] !== next[binding.id]
+    }
+    if (changed) {
+      resolutionByBindingId.value = next
+      resolutionRevision.value++
+    }
   }
 
   /** 清空数值；给了 sourceId 就只清这个接口提供的。 */
@@ -248,6 +279,8 @@ export function createTwinState(onConfigurationChanged: () => void = () => {}) {
     removeBindingsForTargets,
     restoreBindings,
     setRuntimeValue,
+    setRuntimeValues,
+    resolveBindings,
     clearRuntimeValues,
     getRuntimeValue,
     setResolutionStatus,

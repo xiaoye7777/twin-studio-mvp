@@ -1,12 +1,12 @@
+import { bindingsByDevice, publishUpdates, type DeviceValueUpdate, type ValueSink } from './messageMapping'
 import type { TwinBinding, TwinRuntimeValueData } from '../../domain/twin'
 import type { DataSource, DataSourceConnectionStatus } from './DataSource'
 import { mapWebSocketDeviceMessage } from './WebSocketDataSource'
 
-export interface StaticDataSourceOptions {
+export interface StaticDataSourceOptions extends ValueSink {
   /** 设备编号 → 变量名 → 值。 */
   values: Record<string, Record<string, TwinRuntimeValueData>>
   getBindings(): readonly TwinBinding[]
-  setRuntimeValue(bindingId: string, variableKey: string, value: TwinRuntimeValueData): void
   onStatus(status: DataSourceConnectionStatus, error?: string): void
 }
 
@@ -24,10 +24,12 @@ export class StaticDataSource implements DataSource {
 
   /** 写入一次。另一个接口断开、它的值被清掉后，会再调一次，让静态值接管这些变量。 */
   apply(): void {
-    const bindings = this.options.getBindings()
+    const devices = bindingsByDevice(this.options.getBindings())
+    const updates: DeviceValueUpdate[] = []
     for (const [deviceId, values] of Object.entries(this.options.values))
-      for (const update of mapWebSocketDeviceMessage({ deviceId, ...values }, bindings))
-        this.options.setRuntimeValue(update.bindingId, update.variableKey, update.value)
+      for (const update of mapWebSocketDeviceMessage({ ...values, deviceId }, devices.get(deviceId) ?? []))
+        updates.push(update)
+    publishUpdates(this.options, updates)
   }
 
   stop(): void {

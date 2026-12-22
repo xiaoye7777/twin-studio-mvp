@@ -82,13 +82,23 @@ export class HttpSceneRepository implements SceneRepository {
   }
 
   async save(document: SceneDocument): Promise<void> {
-    const json = JSON.stringify(document)
-    const saveId = this.pending?.json === json ? this.pending.saveId : createUuid()
+    // Reuse the serialized request body for retry comparison and the actual PUT.
+    const encode = (saveId: string) =>
+      JSON.stringify(adapter.saveSceneBody({ baseRevision: this.revision, saveId, document }))
+    let saveId = this.pending?.saveId ?? createUuid()
+    let json = encode(saveId)
+    if (this.pending && this.pending.json !== json) {
+      saveId = createUuid()
+      json = encode(saveId)
+    }
     this.pending = { saveId, json }
     try {
-      const body = adapter.saveSceneBody({ baseRevision: this.revision, saveId, document })
       const saved = adapter.toSceneSaved(
-        await request(adapter.scenePath(document.projectId), { method: 'PUT', json: body }),
+        await request(adapter.scenePath(document.projectId), {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: json,
+        }),
       )
       this.revision = saved.revision
       this.pending = null
@@ -129,9 +139,18 @@ function toMetadata(info: AssetInfo): LibraryModel & AssetInfo {
   }
 }
 
-/** 资源文件内容不可变，同一个 id 下载一次就够了。 */
+/** 下载中的请求按 ID 共用，已完成的文件按最近访问顺序保留，限制跨场景占用。 */
 export class HttpAssetRepository implements AssetRepository {
-  private readonly cache = new Map<string, Promise<AssetRecord | null>>()
+  private readonly pending = new Map<string, Promise<AssetRecord | null>>()
+  private readonly cache = new Map<string, AssetRecord>()
+  private cacheBytes = 0
+
+  private evict(id: string) {
+    const record = this.cache.get(id)
+    if (!record) return
+    this.cacheBytes -= record.blob.size
+    this.cache.delete(id)
+  }
 
   async saveFile(file: File, assetType: AssetType = 'model'): Promise<AssetRecord> {
     const { asset } = await this.uploadFile(file, assetType)
@@ -172,12 +191,30 @@ export class HttpAssetRepository implements AssetRepository {
   }
 
   get(assetId: string): Promise<AssetRecord | null> {
-    let pending = this.cache.get(assetId)
-    if (!pending) {
-      pending = this.fetchRecord(assetId)
-      this.cache.set(assetId, pending)
-      pending.catch(() => this.cache.delete(assetId))
+    const cached = this.cache.get(assetId)
+    if (cached) {
+      this.cache.delete(assetId)
+      this.cache.set(assetId, cached)
+      return Promise.resolve(cached)
     }
+    const current = this.pending.get(assetId)
+    if (current) return current
+    const pending = this.fetchRecord(assetId)
+      .then(record => {
+        if (record && this.pending.get(assetId) === pending) {
+          this.cache.set(assetId, record)
+          this.cacheBytes += record.blob.size
+          for (const id of this.cache.keys()) {
+            if (this.cache.size <= 64 && this.cacheBytes <= 128 * 1024 * 1024) break
+            this.evict(id)
+          }
+        }
+        return record
+      })
+      .finally(() => {
+        if (this.pending.get(assetId) === pending) this.pending.delete(assetId)
+      })
+    this.pending.set(assetId, pending)
     return pending
   }
 
@@ -201,7 +238,8 @@ export class HttpAssetRepository implements AssetRepository {
   /** 删除资源。被场景引用时后端拒绝，force 表示已经确认过，仍然删除。 */
   async remove(assetId: string, force = false): Promise<void> {
     await request(`${adapter.assetPath(assetId)}${force ? '?force=true' : ''}`, { method: 'DELETE' })
-    this.cache.delete(assetId)
+    this.pending.delete(assetId)
+    this.evict(assetId)
   }
 }
 

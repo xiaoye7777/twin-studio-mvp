@@ -19,7 +19,8 @@ import {
   reparentNodes,
   type SceneNodeV2,
   type SceneTransform,
-  subtreeIds,
+  descendants,
+  nameAllocator,
   topmost,
   transformOf,
   ungroupNodes,
@@ -123,19 +124,15 @@ export class NodeEditing {
 
   setVisible(ids: readonly string[], visible: boolean): void {
     this.session.edit(visible ? '显示' : '隐藏', draft => {
-      for (const id of ids) {
-        const node = nodeById(draft, id)
-        if (node) node.visible = visible
-      }
+      const selected = new Set(ids)
+      for (const node of draft.nodes) if (selected.has(node.id)) node.visible = visible
     })
   }
 
   setLocked(ids: readonly string[], locked: boolean): void {
     this.session.edit(locked ? '锁定' : '解锁', draft => {
-      for (const id of ids) {
-        const node = nodeById(draft, id)
-        if (node) node.locked = locked
-      }
+      const selected = new Set(ids)
+      for (const node of draft.nodes) if (selected.has(node.id)) node.locked = locked
     })
     this.session.refreshSelectionVisuals()
   }
@@ -198,7 +195,7 @@ export class NodeEditing {
     const doc = this.session.doc.value
     const ids = topmost(doc, this.session.selection.value)
     if (!ids.length) return
-    const included = new Set(ids.flatMap(id => [...subtreeIds(doc, id)]))
+    const included = descendants(doc, ids)
     const bounds = new Box3()
     for (const id of ids) {
       const object = this.session.sync.objectFor(id)
@@ -219,14 +216,16 @@ export class NodeEditing {
     if (!clip) return
     const remap = new Map(clip.nodes.map(node => [node.id, newId(node.kind === 'model' ? 'instance' : 'node')]))
     const roots: string[] = []
+    const snapshot = this.session.doc.value
+    const allocate = nameAllocator(snapshot)
     this.session.edit('粘贴', draft => {
       const parentOf = (original: SceneNodeV2) =>
-        original.parentId && !remap.has(original.parentId) && nodeById(draft, original.parentId)
+        original.parentId && !remap.has(original.parentId) && nodeById(snapshot, original.parentId)
           ? original.parentId
           : null
       const top = clip.nodes.filter(node => !node.parentId || !remap.has(node.parentId))
       const world = (node: SceneNodeV2) =>
-        new Vector3(...node.transform.position).applyMatrix4(worldMatrixOf(draft, parentOf(node)))
+        new Vector3(...node.transform.position).applyMatrix4(worldMatrixOf(snapshot, parentOf(node)))
       const center =
         clip.center ?? top.reduce((sum, node) => sum.add(world(node)), new Vector3()).divideScalar(top.length || 1)
       const shift = at ? new Vector3(at.x - center.x, 0, at.z - center.z) : new Vector3(3, 0, 3)
@@ -236,11 +235,11 @@ export class NodeEditing {
         const parentInClip = original.parentId ? remap.get(original.parentId) : undefined
         node.parentId = parentInClip ?? parentOf(original)
         // 面板的标签组已经被删掉时，这个面板没有地方放。
-        const parentKind = node.parentId ? (nodeById(draft, node.parentId)?.kind ?? 'group') : null
+        const parentKind = node.parentId ? (nodeById(snapshot, node.parentId)?.kind ?? 'group') : null
         if (!parentInClip && !canParent(parentKind, node.kind)) continue
         if (!parentInClip) {
-          node.name = uniqueName(draft, node.name)
-          const target = world(original).add(shift).applyMatrix4(worldMatrixOf(draft, node.parentId).invert())
+          node.name = allocate(node.name)
+          const target = world(original).add(shift).applyMatrix4(worldMatrixOf(snapshot, node.parentId).invert())
           node.transform.position = [target.x, target.y, target.z]
           roots.push(node.id)
         }

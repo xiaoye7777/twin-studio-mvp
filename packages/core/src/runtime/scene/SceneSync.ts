@@ -12,7 +12,7 @@
  *
  * 「变没变」只看对象引用：DocumentStore 产出的新文档里，没改的节点和旧文档是同一个对象。
  */
-import { Group, type Object3D } from 'three'
+import { Group, Mesh, MeshStandardMaterial, type Object3D } from 'three'
 import { applySceneTransform, type SceneDocumentV2, type SceneNodeV2 } from '../../domain/scene'
 import type { AssetRepository } from '../../infrastructure/assets/AssetRepository'
 import type { TwinEngine } from '../../engine/TwinEngine'
@@ -23,19 +23,25 @@ import {
   createLabelObject,
   createLightObject,
   disposeOwned,
+  updateLightObject,
+  updateLabelObject,
+  applyPrimitiveMaterial,
 } from './nodeObjects'
+import { updatePathMaterial } from './nodes/path'
+import { updatePlainArea } from './nodes/area'
 import { isPartSurface } from '../../engine/ModelLoader'
 import { ModelAnimator } from './ModelAnimator'
 import { ModelMaterials } from './modelMaterial'
 import { PanelObject } from '../panels/PanelObject'
 import { ImportedAssetResourceRegistry } from './ImportedAssetResourceRegistry'
+import { restoreAuthoredMaterials } from '../effects/EffectRuntime'
 import { setEditorMetadata } from './objectMetadata'
 
 /** 渲染场景文档要用到的引擎能力；TwinEngine 满足它。 */
 export type SceneHost = Pick<
   TwinEngine,
   'addObject' | 'removeObject' | 'loadGLTFModel' | 'getScene' | 'applySettings' | 'setHelpers' | 'flyTo' | 'onFrame'
-> & { readonly environmentStatus: string }
+> & { readonly environmentStatus: string; invalidateContent?(animationOnly?: boolean): void }
 
 export interface SceneSyncOptions {
   /** 编辑器要显示辅助线（网格、坐标轴）。 */
@@ -65,15 +71,51 @@ interface MountedNode {
 }
 
 function needsRebuild(before: SceneNodeV2, after: SceneNodeV2): boolean {
-  return (
-    before.kind !== after.kind ||
-    (before.kind === 'primitive' && after.kind === 'primitive' && before.primitive !== after.primitive) ||
-    (before.kind === 'path' && after.kind === 'path' && before.path !== after.path) ||
-    (before.kind === 'area' && after.kind === 'area' && before.area !== after.area) ||
-    (before.kind === 'label' && after.kind === 'label' && before.label !== after.label) ||
-    (before.kind === 'light' && after.kind === 'light' && before.light !== after.light) ||
-    (before.kind === 'model' && after.kind === 'model' && before.model.assetId !== after.model.assetId)
+  if (before.kind !== after.kind) return true
+  if (before.kind === 'primitive' && after.kind === 'primitive') {
+    const a = before.primitive,
+      b = after.primitive
+    return (
+      a.shape !== b.shape ||
+      a.width !== b.width ||
+      a.height !== b.height ||
+      a.depth !== b.depth ||
+      a.radiusTop !== b.radiusTop ||
+      a.radiusBottom !== b.radiusBottom ||
+      a.radialSegments !== b.radialSegments
+    )
+  }
+  if (before.kind === 'path' && after.kind === 'path') {
+    const a = before.path,
+      b = after.path
+    return a.points !== b.points || a.closed !== b.closed || a.width !== b.width || a.style !== b.style
+  }
+  if (before.kind === 'area' && after.kind === 'area') {
+    const a = before.area,
+      b = after.area
+    return (
+      a !== b &&
+      (!!a.pattern || !!b.pattern || a.points !== b.points || a.wallHeight !== b.wallHeight || a.label !== b.label)
+    )
+  }
+  return before.kind === 'model' && after.kind === 'model' && before.model.assetId !== after.model.assetId
+}
+
+function updateAppearance(entry: MountedNode, before: SceneNodeV2, node: SceneNodeV2) {
+  const object = entry.object
+  if (node.kind === 'primitive' || node.kind === 'area' || node.kind === 'path') restoreAuthoredMaterials(object)
+  if (before.kind === 'path' && node.kind === 'path' && node.path !== before.path) updatePathMaterial(object, node)
+  if (before.kind === 'area' && node.kind === 'area' && node.area !== before.area) updatePlainArea(object, node)
+  if (before.kind === 'light' && node.kind === 'light' && node.light !== before.light) updateLightObject(object, node)
+  if (before.kind === 'label' && node.kind === 'label' && node.label !== before.label) updateLabelObject(object, node)
+  if (
+    before.kind === 'primitive' &&
+    node.kind === 'primitive' &&
+    node.primitive !== before.primitive &&
+    object instanceof Mesh &&
+    object.material instanceof MeshStandardMaterial
   )
+    applyPrimitiveMaterial(object.material, node.primitive)
 }
 
 export class SceneSync {
@@ -91,6 +133,8 @@ export class SceneSync {
   /** 加载失败的模型节点（节点 id → 资产 id）：资产没变就不重试。 */
   private readonly failed = new Map<string, string>()
   private queue: Promise<unknown> = Promise.resolve()
+  private transforms: { doc: SceneDocumentV2; indices: Set<number> } | null = null
+  private readonly animators = new Set<ModelAnimator>()
   private started = false
   private disposed = false
 
@@ -103,7 +147,13 @@ export class SceneSync {
     private readonly options: SceneSyncOptions = {},
   ) {
     this.stopFrame = host.onFrame(delta => {
-      for (const entry of this.mounted.values()) if (entry.animator?.active) entry.animator.update(delta)
+      let animated = false
+      for (const animator of this.animators)
+        if (animator.active) {
+          animator.update(delta)
+          animated = true
+        }
+      if (animated) host.invalidateContent?.(true)
     })
   }
 
@@ -129,7 +179,8 @@ export class SceneSync {
     return this.animatorFor(id)?.clipNames ?? []
   }
   resetAnimations() {
-    for (const entry of this.mounted.values()) entry.animator?.clearTriggered()
+    for (const animator of this.animators) animator.clearTriggered()
+    if (this.animators.size) this.host.invalidateContent?.(true)
   }
 
   get environmentStatus(): string {
@@ -175,7 +226,34 @@ export class SceneSync {
   }
 
   update(document: SceneDocumentV2): Promise<SceneSyncResult> {
+    this.transforms = null
     const task = this.queue.then(() => this.apply(document))
+    this.queue = task.catch(() => {})
+    return task
+  }
+
+  /** Only for transform-only patches against the preceding snapshot. A structural edit ends the batch. */
+  updateTransforms(doc: SceneDocumentV2, indices: number[]): Promise<void> {
+    if (this.transforms) {
+      this.transforms.doc = doc
+      for (const i of indices) this.transforms.indices.add(i)
+      return this.settled()
+    }
+    const batch = { doc, indices: new Set(indices) }
+    this.transforms = batch
+    const task = this.queue.then(() => {
+      if (this.transforms === batch) this.transforms = null
+      if (this.disposed) return
+      for (const index of batch.indices) {
+        const node = batch.doc.nodes[index]!
+        const entry = this.mounted.get(node.id)
+        if (!entry) continue
+        applySceneTransform(entry.object, node.transform)
+        entry.node = node
+      }
+      this.document = batch.doc
+      this.host.invalidateContent?.()
+    })
     this.queue = task.catch(() => {})
     return task
   }
@@ -204,6 +282,10 @@ export class SceneSync {
     this.assertActive()
     const previous = this.document
     const warnings: string[] = []
+    if (previous && next.nodes === previous.nodes && previous.settings === next.settings) {
+      this.document = next
+      return { warnings }
+    }
     const nextIds = new Set(next.nodes.map(node => node.id))
 
     // 1. 新节点、类型或模型文件变了的节点：建对象。
@@ -212,9 +294,18 @@ export class SceneSync {
       if (current) return needsRebuild(current.node!, node)
       return !(node.kind === 'model' && this.failed.get(node.id) === node.model.assetId)
     })
-    const models = await Promise.all(
-      toBuild.map(node => (node.kind === 'model' ? this.buildModel(node, warnings) : null)),
-    )
+    // Limit simultaneous downloads/decodes of distinct assets. Instances still share a template.
+    const models = new Map<string, MountedNode | null>()
+    const pending = toBuild.filter(node => node.kind === 'model')
+    let cursor = 0
+    const worker = async () => {
+      while (cursor < pending.length) {
+        this.assertActive()
+        const node = pending[cursor++]!
+        models.set(node.id, await this.buildModel(node, warnings))
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(6, pending.length) }, worker))
     this.assertActive()
 
     try {
@@ -224,24 +315,35 @@ export class SceneSync {
         if (!nextIds.has(id) || rebuilt.has(id)) this.remove(id)
       }
       for (const id of this.failed.keys()) if (!nextIds.has(id)) this.failed.delete(id)
-      toBuild.forEach((node, index) => {
-        const entry = node.kind === 'model' ? models[index] : this.buildNode(node)
-        if (entry) this.mounted.set(node.id, entry)
+      toBuild.forEach(node => {
+        const entry = node.kind === 'model' ? models.get(node.id) : this.buildNode(node)
+        if (entry) {
+          this.mounted.set(node.id, entry)
+          if (entry.animator) this.animators.add(entry.animator)
+        }
       })
 
       // 3. 更新内容变了的节点。
       for (const node of next.nodes) {
         const entry = this.mounted.get(node.id)
         if (!entry || entry.node === node) continue
+        if (entry.node) updateAppearance(entry, entry.node, node)
         entry.object.name = node.name
         entry.object.visible = node.visible
         applySceneTransform(entry.object, node.transform)
         if (node.kind === 'model' && (entry.node?.kind !== 'model' || node.model !== entry.node.model)) {
           const before = entry.node?.kind === 'model' ? entry.node.model : null
           if (before?.material !== node.model.material || before?.overrides !== node.model.overrides) {
-            for (const [id, part] of entry.parts ?? [])
-              part.object.visible = node.model.overrides?.[id]?.visible ?? part.visible
-            entry.materials?.apply(node.model.material, node.model.overrides)
+            const overrides = node.model.overrides
+            const changed: Object3D[] = []
+            for (const id of new Set([...Object.keys(before?.overrides ?? {}), ...Object.keys(overrides ?? {})])) {
+              const part = entry.parts?.get(id)
+              if (!part || before?.overrides?.[id] === overrides?.[id]) continue
+              part.object.visible = overrides?.[id]?.visible ?? part.visible
+              if (before?.overrides?.[id]?.material !== overrides?.[id]?.material) changed.push(part.object)
+            }
+            if (before?.material !== node.model.material) entry.materials?.apply(node.model.material, overrides)
+            else if (changed.length) entry.materials?.apply(node.model.material, overrides, changed)
           }
           if (!before || before.animation !== node.model.animation) entry.animator?.configure(node.model.animation)
         }
@@ -266,7 +368,14 @@ export class SceneSync {
         if (!this.host.addObject(object)) throw new Error(`无法加载场景对象 ${object.name}`)
         this.topLevel.add(object)
       }
-      this.sortChildren(next)
+      if (
+        !previous ||
+        toBuild.length ||
+        previous.nodes.length !== next.nodes.length ||
+        next.nodes.some((node, i) => node.id !== previous.nodes[i]?.id || node.parentId !== previous.nodes[i]?.parentId)
+      )
+        this.sortChildren(next)
+      if (next.nodes !== previous?.nodes) this.host.invalidateContent?.()
     } finally {
       for (const root of this.suspended) if (this.topLevel.has(root)) this.host.addObject(root)
       this.suspended.clear()
@@ -322,10 +431,14 @@ export class SceneSync {
     warnings: string[],
   ): Promise<MountedNode | null> {
     try {
-      const asset = await this.assets.get(node.model.assetId)
-      this.assertActive()
-      if (!asset) throw new Error(`缺少资产 ${node.model.assetId}`)
-      const model = await this.host.loadGLTFModel(this.resources.getOrCreate(asset).objectUrl)
+      let resource = this.resources.get(node.model.assetId)
+      if (!resource) {
+        const asset = await this.assets.get(node.model.assetId)
+        this.assertActive()
+        if (!asset) throw new Error(`缺少资产 ${node.model.assetId}`)
+        resource = this.resources.getOrCreate(asset)
+      }
+      const model = await this.host.loadGLTFModel(resource.objectUrl)
       this.assertActive()
       this.failed.delete(node.id)
       setEditorMetadata(model, {
@@ -370,10 +483,14 @@ export class SceneSync {
   }
 
   private disposeNode(entry: MountedNode): void {
+    if (entry.animator) this.animators.delete(entry.animator)
     entry.animator?.dispose()
     entry.materials?.dispose()
     if (entry.object instanceof PanelObject) entry.object.dispose()
-    else if (entry.node && !['model', 'group', 'panel-group'].includes(entry.node.kind)) disposeOwned(entry.object)
+    else if (entry.node && !['model', 'group', 'panel-group'].includes(entry.node.kind)) {
+      restoreAuthoredMaterials(entry.object)
+      disposeOwned(entry.object)
+    }
   }
 
   private detach(object: Object3D): void {

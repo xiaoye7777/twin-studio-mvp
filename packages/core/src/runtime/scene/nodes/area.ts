@@ -138,3 +138,20 @@ export function createAreaObject(node: AreaNodeV2): Object3D {
   }
   return group
 }
+
+export function updatePlainArea(group: Object3D, { area }: AreaNodeV2) {
+  for (const child of group.children) {
+    if (child instanceof TextSprite) {
+      child.setContent({ lines: [area.label], style: 'title', color: '#ffffff', background: area.color, size: 1.1 })
+    } else if (child instanceof Line && child.material instanceof LineBasicMaterial) {
+      child.material.color.set(area.color)
+      child.material.opacity = Math.min(1, area.opacity + 0.3)
+    } else if (child instanceof Mesh && child.material instanceof MeshBasicMaterial) {
+      child.material.color.set(area.color)
+      child.material.opacity = area.opacity * 0.38
+    } else if (child instanceof Mesh && child.material instanceof ShaderMaterial) {
+      child.material.uniforms.color!.value.set(area.color)
+      child.material.uniforms.opacity!.value = area.opacity
+    }
+  }
+}

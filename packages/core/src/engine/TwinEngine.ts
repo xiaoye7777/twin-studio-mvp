@@ -6,6 +6,7 @@
 import {
   AxesHelper,
   Box3,
+  Box3Helper,
   Group,
   type Intersection,
   Mesh,
@@ -22,6 +23,7 @@ import {
 } from 'three'
 import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from 'three-mesh-bvh'
 import type { SceneSettingsV2 } from '../domain/scene/sceneSettingsV2'
+import { StaticBatches } from './StaticBatches'
 import { Atmosphere } from './Atmosphere'
 import { type CameraView, CameraRig } from './CameraRig'
 import { InfiniteGrid } from './InfiniteGrid'
@@ -103,6 +105,21 @@ export class TwinEngine {
   private contextLost = false
   private disposed = false
   readonly contentBounds = new Box3()
+  private readonly batches = new StaticBatches(this.content)
+  private readonly largeOutlines = new Map<
+    OutlineChannel,
+    { helper: Box3Helper; targets: readonly Object3D[]; revision: number }
+  >()
+  spatialRevision = 0
+  private animationRevision = 0
+
+  invalidateContent(animationOnly = false): void {
+    if (animationOnly) this.animationRevision++
+    else this.spatialRevision++
+    this.renderer.shadowMap.needsUpdate = true
+    // Animated branches never participate in static batches.
+    if (!animationOnly) this.batches.invalidate()
+  }
 
   constructor(
     readonly canvas: HTMLCanvasElement,
@@ -119,6 +136,8 @@ export class TwinEngine {
     // Post-processing renders several passes per frame; statistics are reset once per frame instead.
     this.renderer.info.autoReset = false
     this.renderer.shadowMap.type = PCFShadowMap
+    this.renderer.shadowMap.autoUpdate = false
+    this.renderer.shadowMap.needsUpdate = true
     this.raycaster.firstHitOnly = true
     this.qualitySetting = options.quality ?? 'auto'
     this.baseProfile = this.resolveLevel(this.qualitySetting)
@@ -126,7 +145,7 @@ export class TwinEngine {
     this.content.name = 'Content'
     this.overlay.name = 'Overlay'
     this.overlay.userData.editorInternal = true
-    this.scene.add(this.content, this.overlay)
+    this.scene.add(this.content, this.overlay, this.batches.root)
     this.rig = new CameraRig(this.camera, canvas)
     this.rig.flyTo({ position: [60, 45, 60], target: [0, 0, 0] }, { duration: 0 })
     this.atmosphere = new Atmosphere(this.renderer, this.scene)
@@ -153,6 +172,7 @@ export class TwinEngine {
     this.content.add(object)
     this.pickables.add(object)
     this.contentDirty = true
+    this.invalidateContent()
     return true
   }
 
@@ -160,12 +180,14 @@ export class TwinEngine {
     this.pickables.delete(object)
     object.removeFromParent()
     this.contentDirty = true
+    this.invalidateContent()
   }
 
   /** Call after changing the subtree of an added object (e.g. adding children). */
   refreshObject(object: Object3D): void {
     this.prepare(object)
     this.contentDirty = true
+    this.invalidateContent()
   }
 
   loadGLTFModel(url: string): Promise<Object3D> {
@@ -204,11 +226,13 @@ export class TwinEngine {
       contrast: settings.post.contrast,
       saturation: settings.post.saturation,
     })
+    this.renderer.shadowMap.needsUpdate = true
     await this.atmosphere.apply(settings, {
       hdrUrl: options.hdrUrl,
       shadows: this.profile.shadows,
       shadowMapSize: this.profile.shadowMapSize,
     })
+    this.renderer.shadowMap.needsUpdate = true
   }
 
   get environmentStatus(): string {
@@ -309,7 +333,31 @@ export class TwinEngine {
   // ---------------------------------------------------------------- outlines
 
   setOutlined(channel: OutlineChannel, objects: readonly Object3D[]): void {
-    this.pipeline.setOutlined(channel, objects)
+    // Avoid a full geometry mask pass for selections containing thousands of meshes.
+    let count = 0
+    if (channel !== 'effect')
+      for (const object of objects)
+        object.traverse(node => {
+          if (node instanceof Mesh) count++
+        })
+    let outline = this.largeOutlines.get(channel)
+    if (count > 2000) {
+      if (!outline) {
+        const helper = new Box3Helper(new Box3(), channel === 'selection' ? 0xf0a050 : 0x9ab0c8)
+        helper.userData.editorInternal = true
+        helper.visible = false
+        this.overlay.add(helper)
+        outline = { helper, targets: [], revision: -1 }
+        this.largeOutlines.set(channel, outline)
+      }
+      outline.targets = objects
+      outline.revision = -1
+    } else if (outline) {
+      outline.helper.visible = false
+      outline.targets = []
+    }
+    this.pipeline.setOutlined(channel, count > 2000 ? [] : objects)
+    this.batches.invalidate()
   }
 
   // ---------------------------------------------------------------- loop, quality, sizing
@@ -366,7 +414,7 @@ export class TwinEngine {
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     this.renderer.info.reset()
-    this.pipeline.render(0)
+    this.draw(0)
     // toBlob copies the canvas bitmap synchronously, so the camera can be restored right away.
     const pending = new Promise<Blob | null>(resolve => this.canvas.toBlob(resolve, 'image/png'))
     camera.position.copy(position)
@@ -399,6 +447,7 @@ export class TwinEngine {
   private applyProfile(level: QualityLevel): void {
     this.profile = qualityProfiles[level]
     this.pipeline.setProfile(this.profile)
+    this.batches.invalidate()
     this.resize(this.adaptive.scale)
     if (this.settings) void this.applySettings(this.settings, this.settingsOptions)
   }
@@ -429,6 +478,7 @@ export class TwinEngine {
     const delta = Math.min(frameSeconds, 0.1)
     this.lastFrame = now
     this.elapsed += delta
+    if (!this.canvas.clientWidth || !this.canvas.clientHeight) return
     if (this.canvas.clientWidth !== this.width || this.canvas.clientHeight !== this.height) this.resize()
     this.renderFrame(delta)
     this.adaptive.sample(frameSeconds, this.qualitySetting === 'auto')
@@ -442,13 +492,29 @@ export class TwinEngine {
       this.contentBoundsTimer = elapsed
       this.updateContentBounds()
       this.atmosphere.setContentBounds(this.contentBounds)
+      this.renderer.shadowMap.needsUpdate = true
     }
     this.atmosphere.update(delta, this.camera.position, this.rig.controls.getTarget(this.weatherFocus))
     for (const listener of this.frameListeners) listener(delta, elapsed)
     this.renderer.info.reset()
     layoutLabels(this.scene, this.camera, this.width, this.height, delta)
-    this.pipeline.render(delta)
+    this.draw(delta)
     this.lastInfo = { calls: this.renderer.info.render.calls, triangles: this.renderer.info.render.triangles }
+  }
+
+  private draw(delta: number): void {
+    const revision = this.spatialRevision + this.animationRevision
+    for (const outline of this.largeOutlines.values()) {
+      if (!outline.targets.length || outline.revision === revision) continue
+      const box = outline.helper.box.makeEmpty()
+      for (const target of outline.targets) {
+        target.updateWorldMatrix(true, false)
+        if (target.visible) box.expandByObject(target)
+      }
+      outline.helper.visible = !box.isEmpty()
+      outline.revision = revision
+    }
+    this.batches.render(() => this.pipeline.render(delta))
   }
 
   private readonly onVisibility = (): void => {
@@ -479,6 +545,9 @@ export class TwinEngine {
     this.rig.dispose()
     this.atmosphere.dispose()
     this.pipeline.dispose()
+    this.batches.dispose()
+    for (const outline of this.largeOutlines.values()) outline.helper.dispose()
+    this.largeOutlines.clear()
     this.grid?.dispose()
     this.axes?.dispose()
     this.loader.dispose()

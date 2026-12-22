@@ -3,7 +3,7 @@
  * 编辑器和 Viewer 各有一个。每帧只比较版本号，没变化时不做任何事。
  */
 import type { Box3, Object3D } from 'three'
-import { ancestorIds } from '../../document/sceneOps'
+import { ancestorIds, nodeById } from '../../document/sceneOps'
 import type { PanelTemplate } from '../../domain/panels'
 import type { PanelNodeV2, SceneDocumentV2 } from '../../domain/scene'
 import { PanelObject } from './PanelObject'
@@ -16,6 +16,7 @@ export interface PanelLayerData extends PanelDataReader {
 
 export class PanelLayer {
   private document: SceneDocumentV2 | null = null
+  private panels: PanelNodeV2[] = []
   private selected = new Set<string>()
   private enabled = true
   /** 预览和 Viewer 里按模板的显示方式走；编辑时所有面板都显示。 */
@@ -34,6 +35,7 @@ export class PanelLayer {
   }
 
   setDocument(document: SceneDocumentV2): void {
+    if (this.document?.nodes !== document.nodes) this.panels = document.nodes.filter(node => node.kind === 'panel')
     this.document = document
     this.dirty = true
   }
@@ -75,8 +77,7 @@ export class PanelLayer {
     if (!document) return
     this.flush()
     const chain = [nodeId, ...ancestorIds(document, nodeId)]
-    for (const node of document.nodes) {
-      if (node.kind !== 'panel') continue
+    for (const node of this.panels) {
       const related =
         node.id === nodeId ||
         node.parentId === nodeId ||
@@ -97,11 +98,10 @@ export class PanelLayer {
   private refresh(): void {
     const document = this.document
     if (!document) return
-    for (const node of document.nodes) {
-      if (node.kind !== 'panel') continue
+    for (const node of this.panels) {
       const object = this.objectFor(node.id)
       if (!(object instanceof PanelObject)) continue
-      const group = document.nodes.find(item => item.id === node.parentId)
+      const group = nodeById(document, node.parentId ?? '')
       const shown = group?.kind === 'panel-group' && this.isShown(document, node, group.template)
       object.sprite.visible = shown
       const view = shown ? resolvePanel(document, this.data, node.id) : null

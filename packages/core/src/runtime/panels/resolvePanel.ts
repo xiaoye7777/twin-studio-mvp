@@ -1,3 +1,4 @@
+import { nodeById } from '../../document/sceneOps'
 /*
  * 算出一个面板此刻要显示什么：标签组的模板决定字段，面板自己的覆盖决定标题和隐藏项，设备绑定提供数值。
  * 编辑器和 Viewer SDK 都用它，再由 PanelObject 画出来。
@@ -30,13 +31,13 @@ export interface PanelDataReader {
 /** 设备绑在哪个节点上：面板关联了对象时是那个对象，其他情况都是节点自己。 */
 export function dataOwnerOf(document: SceneDocumentV2, node: SceneNodeV2): SceneNodeV2 {
   if (node.kind !== 'panel' || !node.panel.targetNodeId) return node
-  return document.nodes.find(item => item.id === node.panel.targetNodeId) ?? node
+  return nodeById(document, node.panel.targetNodeId ?? '') ?? node
 }
 
 export function resolvePanel(document: SceneDocumentV2, data: PanelDataReader, nodeId: string): PanelView | null {
-  const node = document.nodes.find(item => item.id === nodeId)
+  const node = nodeById(document, nodeId)
   if (node?.kind !== 'panel') return null
-  const group = document.nodes.find(item => item.id === node.parentId)
+  const group = nodeById(document, node.parentId ?? '')
   if (group?.kind !== 'panel-group') return null
   const owner = dataOwnerOf(document, node)
   const binding = data.getBindingByTarget(targetForNode(owner))

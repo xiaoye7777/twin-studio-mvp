@@ -26,15 +26,46 @@ export function modelThumbnail(load: () => Promise<Blob | null>): Promise<Blob |
   return task
 }
 
-async function renderThumbnail(blob: Blob): Promise<Blob | null> {
+// The queue is serial. Reuse the WebGL context and environment for a burst of uploads.
+function createStudio() {
   const renderer = new WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true })
-  const reader = new GltfReader({ renderer })
-  const url = URL.createObjectURL(blob)
-  const scene = new Scene()
   const room = new RoomEnvironment()
+  const environment = new PMREMGenerator(renderer)
   try {
     renderer.setSize(320, 200, false)
     renderer.toneMapping = ACESFilmicToneMapping
+    const target = environment.fromScene(room)
+    const reader = new GltfReader({ renderer })
+    return {
+      renderer,
+      reader,
+      target,
+      dispose() {
+        reader.dispose()
+        target.dispose()
+        renderer.dispose()
+        renderer.forceContextLoss()
+      },
+    }
+  } catch (error) {
+    renderer.dispose()
+    renderer.forceContextLoss()
+    throw error
+  } finally {
+    room.dispose()
+    environment.dispose()
+  }
+}
+
+let studio: ReturnType<typeof createStudio> | undefined
+let idleTimer: ReturnType<typeof setTimeout> | undefined
+
+async function renderThumbnail(blob: Blob): Promise<Blob | null> {
+  clearTimeout(idleTimer)
+  const { renderer, reader, target } = (studio ??= createStudio())
+  const url = URL.createObjectURL(blob)
+  const scene = new Scene()
+  try {
     const { scene: model } = await reader.read(url)
     scene.add(model)
     const bounds = new Box3().setFromObject(model)
@@ -47,17 +78,10 @@ async function renderThumbnail(blob: Blob): Promise<Blob | null> {
     const light = new DirectionalLight(0xffffff, 2)
     light.position.set(3, 5, 4)
     scene.add(light, new HemisphereLight(0xffffff, 0x555566, 1.5))
-    const environment = new PMREMGenerator(renderer)
-    const target = environment.fromScene(room)
-    try {
-      scene.environment = target.texture
-      renderer.setClearColor(0, 0)
-      renderer.render(scene, camera)
-      return await new Promise<Blob | null>(resolve => renderer.domElement.toBlob(resolve, 'image/png'))
-    } finally {
-      target.dispose()
-      environment.dispose()
-    }
+    scene.environment = target.texture
+    renderer.setClearColor(0, 0)
+    renderer.render(scene, camera)
+    return await new Promise<Blob | null>(resolve => renderer.domElement.toBlob(resolve, 'image/png'))
   } finally {
     scene.traverse(node => {
       if (!(node instanceof Mesh)) return
@@ -68,9 +92,10 @@ async function renderThumbnail(blob: Blob): Promise<Blob | null> {
       }
     })
     URL.revokeObjectURL(url)
-    reader.dispose()
-    room.dispose()
-    renderer.dispose()
-    renderer.forceContextLoss()
+    renderer.renderLists.dispose()
+    idleTimer = setTimeout(() => {
+      studio?.dispose()
+      studio = undefined
+    }, 5000)
   }
 }

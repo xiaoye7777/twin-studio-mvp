@@ -9,6 +9,10 @@ export interface ImportedAssetResource {
 export class ImportedAssetResourceRegistry {
   private readonly resources = new Map<string, ImportedAssetResource>()
 
+  get(id: string) {
+    return this.resources.get(id)
+  }
+
   getOrCreate(asset: AssetRecord): ImportedAssetResource {
     const existing = this.resources.get(asset.id)
     if (existing) return existing

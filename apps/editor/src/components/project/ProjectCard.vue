@@ -32,7 +32,7 @@ const menu = computed<MenuSections>(() => [
 <template>
   <article class="card" :data-testid="`project-card-${project.name}`">
     <button class="card__cover" :title="`编辑 ${project.name}`" @click="emit('edit', project)">
-      <img v-if="project.coverUrl" :src="project.coverUrl" alt="" />
+      <img v-if="project.coverUrl" loading="lazy" decoding="async" :src="project.coverUrl" alt="" />
       <span v-else class="card__placeholder"><Box :size="28" /></span>
       <span class="card__open"><PenLine :size="14" />进入编辑器</span>
     </button>

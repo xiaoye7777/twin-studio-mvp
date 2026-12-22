@@ -127,6 +127,7 @@ export class InteractionRuntime {
           if (!object) break
           if (!this.originals.has(object)) this.originals.set(object, object.visible)
           object.visible = action.type === 'toggle' ? !object.visible : action.type === 'show'
+          this.engine.invalidateContent?.()
           break
         }
         case 'highlight': {
@@ -158,6 +159,7 @@ export class InteractionRuntime {
     this.pointers.dispose()
     this.engine.setOutlined('hover', [])
     for (const [object, visible] of this.originals) object.visible = visible
+    if (this.originals.size) this.engine.invalidateContent?.()
     this.originals.clear()
   }
 }

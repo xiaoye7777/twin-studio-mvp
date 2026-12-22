@@ -10,6 +10,7 @@ import type { TwinBinding, TwinRuntimeValueData } from '../../domain/twin'
 import { BindingTargetResolver } from './BindingTargetResolver'
 import {
   type DataSource,
+  type DeviceValueUpdate,
   type DataSourceConnectionStatus,
   HttpPollingDataSource,
   StaticDataSource,
@@ -60,9 +61,7 @@ export class TwinDataRuntime {
   }
 
   refresh(): void {
-    for (const binding of this.state.bindings) {
-      this.state.setResolutionStatus(binding.id, this.resolver.resolve(binding.target) ? 'resolved' : 'unresolved')
-    }
+    this.state.resolveBindings(binding => !!this.resolver.resolve(binding.target))
   }
 
   private resolvedBindings(): readonly TwinBinding[] {
@@ -97,7 +96,8 @@ export class TwinDataRuntime {
     const common = {
       getBindings: () => bindingsForSource(config, this.resolvedBindings()),
       setRuntimeValue: (bindingId: string, key: string, value: TwinRuntimeValueData) =>
-        this.writeValue(config.id, bindingId, key, value),
+        this.writeValues(config.id, [{ bindingId, variableKey: key, value }]),
+      setRuntimeValues: (updates: readonly DeviceValueUpdate[]) => this.writeValues(config.id, updates),
       onStatus: (status: DataSourceConnectionStatus, error?: string) => {
         this.state.updateDataSourceState(config.id, { status, error: error ?? null })
         // 连接不在了就清空它提供的值，不留过期的值；其他接口不受影响。
@@ -119,14 +119,13 @@ export class TwinDataRuntime {
     }
   }
 
-  /** 写入一个值，除非这个变量现在由优先级更高的接口提供。 */
-  private writeValue(sourceId: string, bindingId: string, key: string, value: TwinRuntimeValueData): void {
-    const owner = this.state.getRuntimeValue(bindingId, key)?.sourceId
-    if (owner && owner !== sourceId) {
-      const rank = (id: string) => this.priority.get(id) ?? Number.POSITIVE_INFINITY
-      if (rank(owner) < rank(sourceId)) return
-    }
-    this.state.setRuntimeValue(bindingId, key, value, sourceId)
+  private writeValues(sourceId: string, updates: readonly DeviceValueUpdate[]): void {
+    const rank = (id: string) => this.priority.get(id) ?? Number.POSITIVE_INFINITY
+    const accepted = updates.filter(({ bindingId, variableKey }) => {
+      const owner = this.state.getRuntimeValue(bindingId, variableKey)?.sourceId
+      return !owner || owner === sourceId || rank(owner) >= rank(sourceId)
+    })
+    this.state.setRuntimeValues(accepted, sourceId)
   }
 
   private releaseValues(sourceId: string): void {
