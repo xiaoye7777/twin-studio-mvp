@@ -10,7 +10,7 @@ export function createShellState() {
     sceneTab: 'environment' as 'environment' | 'data',
     dockOpen: true,
     managingDeviceTypes: false,
-    dialog: null as 'batch-bind' | 'performance' | 'shortcuts' | null,
+    dialog: null as 'array' | 'batch-bind' | 'performance' | 'shortcuts' | null,
     /** 场景树里正在改名的节点。 */
     renaming: null as string | null,
   })

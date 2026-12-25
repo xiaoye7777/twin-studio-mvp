@@ -18,6 +18,8 @@ const HEIGHT = 70
 /** 雨：每滴是一条短线段，tip=1 的端点在上方并淡出。 */
 const rainShader = {
   vertexShader: /* glsl */ `
+    #include <common>
+    #include <logdepthbuf_pars_vertex>
     attribute float tip;
     uniform float time;
     varying float vAlpha;
@@ -27,15 +29,22 @@ const rainShader = {
       p.x += tip * 0.12;
       vAlpha = tip > 0.5 ? 0.0 : 0.55;
       gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      #include <logdepthbuf_vertex>
     }`,
   fragmentShader: /* glsl */ `
+    #include <logdepthbuf_pars_fragment>
     varying float vAlpha;
-    void main() { gl_FragColor = vec4(vec3(0.75, 0.82, 0.92), vAlpha); }`,
+    void main() {
+      #include <logdepthbuf_fragment>
+      gl_FragColor = vec4(vec3(0.75, 0.82, 0.92), vAlpha);
+    }`,
 }
 
 /** 雪：圆点慢慢飘落并左右摆动，近大远小。 */
 const snowShader = {
   vertexShader: /* glsl */ `
+    #include <common>
+    #include <logdepthbuf_pars_vertex>
     uniform float time;
     void main() {
       vec3 p = position;
@@ -45,9 +54,12 @@ const snowShader = {
       vec4 mv = modelViewMatrix * vec4(p, 1.0);
       gl_PointSize = clamp(260.0 / -mv.z, 1.0, 9.0);
       gl_Position = projectionMatrix * mv;
+      #include <logdepthbuf_vertex>
     }`,
   fragmentShader: /* glsl */ `
+    #include <logdepthbuf_pars_fragment>
     void main() {
+      #include <logdepthbuf_fragment>
       float d = length(gl_PointCoord - 0.5);
       gl_FragColor = vec4(vec3(1.0), smoothstep(0.5, 0.1, d) * 0.85);
     }`,

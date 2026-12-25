@@ -18,6 +18,7 @@ import {
   Scene,
   ShaderMaterial,
   SphereGeometry,
+  SRGBColorSpace,
   type Texture,
   Vector3,
   type WebGLRenderer,
@@ -128,6 +129,52 @@ function radialFadeTexture(): CanvasTexture {
   return new CanvasTexture(canvas)
 }
 
+/** A lightweight outdoor reflection source, independent of the visible background. */
+function campusEnvironment(pmrem: PMREMGenerator) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 1024
+  canvas.height = 512
+  const ctx = canvas.getContext('2d')!
+  const sky = ctx.createLinearGradient(0, 0, 0, 512)
+  for (const [offset, color] of [
+    [0, '#5a86b4'],
+    [0.34, '#a9c9e6'],
+    [0.47, '#e9f3fc'],
+    [0.497, '#ffffff'],
+    [0.515, '#5f7052'],
+    [0.6, '#3c4837'],
+    [1, '#2b332a'],
+  ] as const)
+    sky.addColorStop(offset, color)
+  ctx.fillStyle = sky
+  ctx.fillRect(0, 0, 1024, 512)
+  ctx.fillStyle = 'rgba(56,70,55,0.9)'
+  for (const [x, width, height] of [
+    [0, 150, 16],
+    [190, 80, 26],
+    [300, 150, 12],
+    [520, 120, 30],
+    [690, 160, 11],
+    [880, 120, 24],
+  ] as const)
+    ctx.fillRect(x, 254 - height, width, height)
+  const glow = ctx.createRadialGradient(740, 150, 5, 740, 150, 130)
+  glow.addColorStop(0, 'white')
+  glow.addColorStop(0.18, 'rgba(255,252,235,0.95)')
+  glow.addColorStop(0.55, 'rgba(255,248,225,0.3)')
+  glow.addColorStop(1, 'rgba(255,246,220,0)')
+  ctx.fillStyle = glow
+  ctx.fillRect(610, 20, 260, 260)
+  const texture = new CanvasTexture(canvas)
+  texture.colorSpace = SRGBColorSpace
+  texture.mapping = EquirectangularReflectionMapping
+  try {
+    return pmrem.fromEquirectangular(texture)
+  } finally {
+    texture.dispose()
+  }
+}
+
 export interface AtmosphereApplyOptions {
   hdrUrl?: string | null
   shadows: boolean
@@ -150,12 +197,14 @@ export class Atmosphere {
   private readonly envScene = new Scene()
   private readonly envPhysical = createSky(this.skyBrightness)
   private readonly envGradient: Mesh<SphereGeometry, ShaderMaterial>
+  private campus: WebGLRenderTarget | null = null
   private room: WebGLRenderTarget | null = null
   private environment: WebGLRenderTarget | null = null
   private hdr: { url: string; texture: Texture; target: WebGLRenderTarget } | null = null
   private settings: SceneSettingsV2 | null = null
   private envTimer: ReturnType<typeof setTimeout> | null = null
   private readonly bounds = new Box3(new Vector3(-50, 0, -50), new Vector3(50, 20, 50))
+  private readonly shadowBounds = new Box3()
   private readonly direction = new Vector3()
   private disposed = false
   status = 'None'
@@ -227,6 +276,9 @@ export class Atmosphere {
   async apply(settings: SceneSettingsV2, options: AtmosphereApplyOptions): Promise<void> {
     if (this.disposed) return
     this.settings = settings
+    if (this.envTimer) clearTimeout(this.envTimer)
+    this.envTimer = null
+    const campusLight = settings.rendering?.campusLight
     const { sky, time, lighting, fog, ground, post, weather } = settings
     sunDirection(time.hour, time.azimuth, this.direction)
     const colors = mixPalette(this.direction.y)
@@ -244,6 +296,11 @@ export class Atmosphere {
     this.hemisphere.intensity = lighting.ambientIntensity * (0.35 + 0.65 * colors.day)
     this.hemisphere.color.copy(colors.top).lerp(new Color(0xffffff), 0.5)
     this.hemisphere.groundColor.set(ground.color).multiplyScalar(0.6)
+    if (campusLight && sunUp) {
+      this.sun.color.set(0xfff4e2)
+      this.hemisphere.color.set(0xe8f2ff)
+      this.hemisphere.groundColor.set(0x54604a)
+    }
     this.sun.castShadow = lighting.shadows && options.shadows
     if (this.sun.shadow.mapSize.x !== options.shadowMapSize) {
       this.sun.shadow.mapSize.set(options.shadowMapSize, options.shadowMapSize)
@@ -278,6 +335,7 @@ export class Atmosphere {
           if (this.disposed || this.settings !== settings) return
           this.status = 'HDR'
         } catch {
+          if (this.disposed || this.settings !== settings) return
           this.status = 'Fallback'
           mode = 'physical'
         }
@@ -305,7 +363,10 @@ export class Atmosphere {
     // Image-based lighting.
     this.scene.environmentIntensity = sky.environmentIntensity * (0.25 + 0.75 * colors.day)
     if (mode === 'hdr' && this.hdr) this.scene.environment = this.hdr.target.texture
-    else if (mode === 'color') {
+    else if (campusLight && sunUp) {
+      this.campus ??= campusEnvironment(this.pmrem)
+      this.scene.environment = this.campus.texture
+    } else if (mode === 'color') {
       this.room ??= this.pmrem.fromScene(new RoomEnvironment(), 0.04)
       this.scene.environment = this.room.texture
     } else this.scheduleEnvironment()
@@ -314,8 +375,8 @@ export class Atmosphere {
     this.ground.visible = ground.enabled
     this.ground.scale.setScalar(ground.size)
     this.ground.material.color.set(ground.color)
-    // Open skies need ground up to the horizon even when the plot itself is hidden.
-    this.floor.visible = ground.enabled || mode === 'physical' || mode === 'gradient'
+    // The horizon extension belongs to the same ground, including in physical and gradient skies.
+    this.floor.visible = ground.enabled
     this.floor.material.color.set(ground.color).multiplyScalar(0.82)
     const fogColor = mode === 'color' ? new Color(sky.color) : colors.horizon.clone()
     this.scene.fog = fog.enabled ? new FogExp2(fogColor, 0) : null
@@ -325,9 +386,10 @@ export class Atmosphere {
   }
 
   /** Shadows cover the scene content; call when its bounds change. */
-  setContentBounds(box: Box3): void {
+  setContentBounds(box: Box3, casters?: Box3): void {
     if (box.isEmpty()) return
     this.bounds.copy(box)
+    this.shadowBounds.copy(casters && !casters.isEmpty() ? casters : box)
     this.fitShadow()
     this.fitFog()
   }
@@ -350,8 +412,13 @@ export class Atmosphere {
   }
 
   private fitShadow(): void {
-    const center = this.bounds.getCenter(new Vector3())
-    const radius = Math.max(10, this.bounds.getSize(new Vector3()).length() / 2)
+    const bounds =
+      this.settings?.rendering?.flatShadows && !this.shadowBounds.isEmpty() ? this.shadowBounds : this.bounds
+    const center = bounds.getCenter(new Vector3())
+    const radius = Math.max(10, bounds.getSize(new Vector3()).length() / 2)
+    this.sun.shadow.normalBias = this.settings?.rendering?.flatShadows
+      ? MathUtils.clamp(radius * 0.0008, 0.03, 1.5)
+      : 0.03
     const direction = (this.sun.userData.direction as Vector3 | undefined) ?? this.direction
     this.sun.position.copy(center).addScaledVector(direction, radius * 2)
     this.sun.target.position.copy(center)
@@ -431,6 +498,7 @@ export class Atmosphere {
     this.sun.shadow.map?.dispose()
     this.environment?.dispose()
     this.room?.dispose()
+    this.campus?.dispose()
     this.hdr?.texture.dispose()
     this.hdr?.target.dispose()
     this.pmrem.dispose()

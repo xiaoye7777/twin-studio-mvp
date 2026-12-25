@@ -8,6 +8,7 @@ import {
   SkinnedMesh,
   Vector3,
 } from 'three'
+import { StaticMerges } from './StaticMerges'
 
 const x = new Vector3(),
   y = new Vector3(),
@@ -61,7 +62,15 @@ export class StaticBatches {
   readonly root = new Group()
   private readonly groups = new Map<string, InstancedMesh>()
   private readonly sources: Mesh[] = []
+  private readonly merges = new StaticMerges()
+  private mergeStatic = false
   private dirty = true
+
+  setMergeStatic(enabled: boolean) {
+    if (this.mergeStatic === enabled) return
+    this.mergeStatic = enabled
+    this.invalidate()
+  }
 
   constructor(private readonly content: Object3D) {
     this.root.visible = false
@@ -136,6 +145,7 @@ export class StaticBatches {
       batch.instanceMatrix.needsUpdate = true
       batch.computeBoundingSphere()
     }
+    this.merges.rebuild(this.root, buckets, this.sources, this.mergeStatic)
     this.dirty = false
   }
 
@@ -153,6 +163,7 @@ export class StaticBatches {
   }
 
   dispose() {
+    this.merges.dispose()
     this.root.removeFromParent()
     for (const batch of this.groups.values()) batch.dispose()
     this.root.clear()

@@ -39,13 +39,13 @@ import { NodeEffects } from './session/NodeEffects'
 import { NodeEditing } from './session/NodeEditing'
 import { type DrawingTool, isDrawingTool, ViewportDrawing } from './session/ViewportDrawing'
 import { PanelManager } from './session/PanelManager'
-import { ViewportPointer } from './session/ViewportPointer'
-import { type GizmoMode, TransformGizmo } from './TransformGizmo'
+import { ViewportPointer, type SelectionBox } from './session/ViewportPointer'
+import { type GizmoMode, selectionPivot, TransformGizmo } from './TransformGizmo'
 
 export type SaveState = 'saved' | 'unsaved' | 'saving' | 'error'
 
 /** 视口左侧快捷栏的工具。select 只选中，不显示变换手柄。 */
-export type EditorTool = 'select' | DrawingTool | GizmoMode
+export type EditorTool = 'select' | 'marquee' | DrawingTool | GizmoMode
 
 /** 场景仓库，加上选择「覆盖别人的修改」时要用的方法。 */
 export interface EditorSceneRepository extends SceneRepository {
@@ -90,6 +90,7 @@ export class EditorSession {
     mode: 'edit' as 'edit' | 'preview',
     tool: 'translate' as EditorTool,
     selectedPart: '',
+    marquee: null as SelectionBox | null,
     drawingPoints: 0,
     drawingError: '',
     distance: 0,
@@ -165,7 +166,7 @@ export class EditorSession {
       onStart: () => (dragStart = this.store.document),
       onChange: ({ worlds }) => this.applyGizmo(worlds),
       onScale: (factor, center) => {
-        if (dragStart) this.applyUniformScale(dragStart, factor, center)
+        if (dragStart) this.applyUniformScale(dragStart, this.gizmoIds, factor, center, true)
       },
       onEnd: changed => {
         dragStart = null
@@ -253,6 +254,11 @@ export class EditorSession {
   /** 改场景环境（天空、光照、雾、天气等）。拖滑块时传 coalesceKey，松手前合并成一步撤销。 */
   updateSettings(recipe: (settings: SceneSettingsV2) => void, label = '场景设置', coalesceKey?: string): void {
     this.edit(label, draft => recipe(draft.settings), { coalesceKey })
+  }
+
+  toggleGround(): void {
+    const enabled = !this.doc.value.settings.ground.enabled
+    this.updateSettings(s => void (s.ground.enabled = enabled), enabled ? '恢复默认地面' : '删除默认地面')
   }
 
   /** 套用一个氛围预设，算一步撤销。 */
@@ -500,6 +506,9 @@ export class EditorSession {
   }
 
   selectAll(): void {
+    if (this.ui.mode !== 'edit' || !this.ui.ready || this.gizmo.dragging) return
+    if (this.drawingActive || this.ui.placing) return
+    this.pointer.cancelMarquee()
     this.select(this.doc.value.nodes.filter(node => node.parentId === null && !node.locked).map(node => node.id))
   }
 
@@ -514,10 +523,14 @@ export class EditorSession {
     )
     this.engine.setOutlined('selection', objects)
     this.panelLayer.setSelected(this.selection.value)
-    const ids = topmost(this.doc.value, this.selection.value)
     // 选择工具和放置面板时不显示手柄：手柄会挡住点击。
-    const hideGizmo = !!this.ui.selectedPart || this.ui.tool === 'select' || this.drawingActive || !!this.ui.placing
-    this.gizmoIds = hideGizmo ? [] : ids.filter(id => !isLockedOrHidden(this.doc.value, id).locked)
+    const hideGizmo =
+      !!this.ui.selectedPart ||
+      this.ui.tool === 'select' ||
+      this.ui.tool === 'marquee' ||
+      this.drawingActive ||
+      !!this.ui.placing
+    this.gizmoIds = hideGizmo ? [] : this.transformIds
     this.gizmo.attach(this.gizmoIds.flatMap(id => this.sync.objectFor(id) ?? []))
     this.gizmo.setVisible(this.gizmoIds.length > 0)
   }
@@ -527,6 +540,8 @@ export class EditorSession {
   }
 
   setTool(tool: EditorTool): void {
+    this.pointer.cancelMarquee()
+    if (tool === 'marquee' && this.ui.placing) this.panels.stopPlacing()
     if (this.drawingActive) this.drawing.reset()
     this.ui.tool = tool
     if (isDrawingTool(tool)) {
@@ -536,7 +551,7 @@ export class EditorSession {
       this.clearSelection()
       this.drawing.preview.visible = true
       this.canvas.focus()
-    } else if (tool !== 'select') this.gizmo.setMode(tool)
+    } else if (tool !== 'select' && tool !== 'marquee') this.gizmo.setMode(tool)
     this.refreshSelectionVisuals()
   }
 
@@ -590,8 +605,29 @@ export class EditorSession {
     )
   }
 
-  private applyUniformScale(start: SceneDocumentV2, factor: number, center: Vector3): void {
-    const ids = this.gizmoIds
+  /** 父子同时选中时只改最上层，子节点通过层级继承变换。 */
+  get transformIds(): string[] {
+    if (this.ui.selectedPart) return []
+    const doc = this.doc.value
+    return topmost(doc, this.selection.value).filter(id => !isLockedOrHidden(doc, id).locked)
+  }
+
+  /** 与拖动手柄一致，按当前大小缩放。每次点击独立撤销。 */
+  scaleSelection(factor: number): void {
+    if (this.gizmo.dragging || !Number.isFinite(factor) || factor <= 0 || factor === 1) return
+    const ids = this.transformIds
+    if (!ids.length) return
+    const center = selectionPivot(ids.flatMap(id => this.sync.objectFor(id) ?? []))
+    this.applyUniformScale(this.doc.value, ids, factor, center, false)
+  }
+
+  private applyUniformScale(
+    start: SceneDocumentV2,
+    ids: string[],
+    factor: number,
+    center: Vector3,
+    dragging: boolean,
+  ): void {
     const indices = new Map(this.doc.value.nodes.map((node, index) => [node.id, index]))
     this.edit(
       '缩放',
@@ -613,7 +649,7 @@ export class EditorSession {
             .toArray()
         }
       },
-      { coalesceKey: `gizmo:${ids.join(',')}` },
+      dragging ? { coalesceKey: `gizmo:${ids.join(',')}` } : {},
     )
   }
 
@@ -622,6 +658,7 @@ export class EditorSession {
   /** 预览：和 Viewer SDK 看到的一样，点击对象执行配置的交互，面板按模板的显示方式出现。 */
   enterPreview(): void {
     if (this.ui.mode === 'preview') return
+    this.pointer.cancelMarquee()
     if (this.drawingActive) this.setTool('select')
     this.panels.stopPlacing()
     this.clearSelection()

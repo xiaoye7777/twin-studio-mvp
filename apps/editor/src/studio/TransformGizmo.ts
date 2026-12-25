@@ -12,6 +12,18 @@ export interface GizmoSnap {
   scale: number
 }
 
+// 多选围绕共同底面中心缩放，保持落地。复用几何包围盒，避免每次选中遍历模型的所有顶点。
+export function selectionPivot(objects: readonly Object3D[]): Vector3 {
+  const box = new Box3()
+  for (const object of objects) {
+    object.updateWorldMatrix(true, false)
+    box.expandByObject(object)
+  }
+  const center = box.getCenter(new Vector3())
+  if (!box.isEmpty()) center.y = box.min.y
+  return center
+}
+
 export interface GizmoChange {
   /** World matrices the selected objects should now have, in selection order. */
   worlds: Matrix4[]
@@ -161,10 +173,7 @@ export class TransformGizmo {
       if (object.matrixWorld.determinant() === 0) this.pivot.quaternion.identity()
       else object.getWorldQuaternion(this.pivot.quaternion)
     } else {
-      const box = new Box3()
-      for (const object of objects) box.expandByObject(object, true)
-      box.getCenter(this.pivot.position)
-      if (!box.isEmpty()) this.pivot.position.y = box.min.y
+      this.pivot.position.copy(selectionPivot(objects))
       this.pivot.quaternion.copy(new Quaternion())
     }
     this.pivot.scale.set(1, 1, 1)

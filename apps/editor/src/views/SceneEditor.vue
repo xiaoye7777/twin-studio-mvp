@@ -7,6 +7,7 @@ import { assetRepository, HttpSceneRepository, projectApi } from '@/api/reposito
 import ShortcutsDialog from '@/components/studio/ShortcutsDialog.vue'
 import PerformanceDialog from '@/components/studio/PerformanceDialog.vue'
 import ResizeHandle from '@/components/studio/ResizeHandle.vue'
+import ArrayDialog from '@/components/studio/ArrayDialog.vue'
 import AssetDock from '@/components/studio/AssetDock.vue'
 import BatchBindDialog from '@/components/studio/BatchBindDialog.vue'
 import DeviceTypeManager from '@/components/studio/DeviceTypeManager.vue'
@@ -113,6 +114,7 @@ onBeforeUnmount(() => {
     <DeviceTypeManager v-if="session?.ui.ready && shell.managingDeviceTypes" />
     <ShortcutsDialog v-if="shell.dialog === 'shortcuts'" />
     <PerformanceDialog v-if="session?.ui.ready" />
+    <ArrayDialog v-if="session?.ui.ready && shell.dialog === 'array'" />
     <BatchBindDialog v-if="session?.ui.ready" />
   </div>
 </template>

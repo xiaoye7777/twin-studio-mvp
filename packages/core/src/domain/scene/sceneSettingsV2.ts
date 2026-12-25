@@ -2,8 +2,31 @@ import { z } from 'zod'
 
 const hexColor = z.string().regex(/^#[0-9a-f]{6}$/i, { message: '颜色必须是 #RRGGBB 格式' })
 
+const renderingSchema = z.object({
+  campusLight: z.boolean(),
+  glass: z.boolean(),
+  foliage: z.boolean(),
+  flatShadows: z.boolean(),
+  anisotropy: z.union([z.literal(1), z.literal(4), z.literal(8)]),
+  tone: z.enum(['neutral', 'aces']),
+  antialias: z.enum(['auto', 'smaa', 'fxaa']),
+  mergeStatic: z.boolean(),
+})
+
+export const defaultRendering: Readonly<z.infer<typeof renderingSchema>> = {
+  campusLight: false,
+  glass: false,
+  foliage: false,
+  flatShadows: false,
+  anisotropy: 1,
+  tone: 'neutral',
+  antialias: 'auto',
+  mergeStatic: false,
+}
+
 /** 场景的外观。设备性能决定能渲染多少（见引擎的画质档位），但不会改动这份设置。 */
 export const SceneSettingsSchemaV2 = z.object({
+  rendering: renderingSchema.optional(),
   /** 编辑器的辅助线；Viewer 不显示。 */
   helpers: z.object({ grid: z.boolean(), axes: z.boolean() }),
   ground: z.object({ enabled: z.boolean(), size: z.number().min(1).max(20000), color: hexColor }),
@@ -69,55 +92,113 @@ export function createDefaultSceneSettingsV2(): SceneSettingsV2 {
   }
 }
 
-/** 编辑器里一键套用的氛围。只改天空、时间、光照、雾和后期，不动地面和天气。 */
+// 离开园区预设时，恢复传统预设没有显式指定的渲染参数。
+function standardLook(s: SceneSettingsV2): SceneSettingsV2 {
+  if (!s.rendering) return s
+  const defaults = createDefaultSceneSettingsV2()
+  const result = {
+    ...s,
+    sky: { ...s.sky, environmentIntensity: defaults.sky.environmentIntensity },
+    post: defaults.post,
+  }
+  delete result.rendering
+  return result
+}
+
+/** 氛围预设不改变地面、辅助线和天气。 */
 export const scenePresets: ReadonlyArray<{ id: string; name: string; apply: (s: SceneSettingsV2) => SceneSettingsV2 }> =
   [
     {
-      id: 'day',
-      name: '晴朗白天',
+      id: 'campus',
+      name: '精致园区',
       apply: s => ({
         ...s,
-        sky: { ...s.sky, mode: 'physical' },
-        time: { ...s.time, hour: 14 },
-        lighting: { ...s.lighting, ambientIntensity: 0.9, sunIntensity: 2.6 },
-        fog: { enabled: true, density: 0.25 },
-        post: { ...s.post, exposure: 1, bloom: { enabled: true, intensity: 0.5, threshold: 1 } },
+        rendering: {
+          campusLight: true,
+          glass: true,
+          foliage: true,
+          flatShadows: true,
+          anisotropy: 8,
+          tone: 'aces',
+          antialias: 'auto',
+          mergeStatic: true,
+        },
+        sky: { ...s.sky, mode: 'color', color: '#cfdcea', environmentIntensity: 1 },
+        time: { hour: 14, azimuth: 24 },
+        lighting: { ambientIntensity: 1.05, sunIntensity: 2.1, shadows: true },
+        fog: { enabled: true, density: 0.12 },
+        post: {
+          exposure: 1.05,
+          bloom: { enabled: false, intensity: 0.5, threshold: 1 },
+          vignette: false,
+          contrast: 0.06,
+          saturation: 0.14,
+        },
       }),
+    },
+    {
+      id: 'default',
+      name: '默认外观',
+      apply: s => ({ ...createDefaultSceneSettingsV2(), ground: s.ground, helpers: s.helpers, weather: s.weather }),
+    },
+    {
+      id: 'day',
+      name: '晴朗白天',
+      apply: input => {
+        const s = standardLook(input)
+        return {
+          ...s,
+          sky: { ...s.sky, mode: 'physical' },
+          time: { ...s.time, hour: 14 },
+          lighting: { ...s.lighting, ambientIntensity: 0.9, sunIntensity: 2.6 },
+          fog: { enabled: true, density: 0.25 },
+          post: { ...s.post, exposure: 1, bloom: { enabled: true, intensity: 0.5, threshold: 1 } },
+        }
+      },
     },
     {
       id: 'dusk',
       name: '黄昏',
-      apply: s => ({
-        ...s,
-        sky: { ...s.sky, mode: 'physical' },
-        time: { ...s.time, hour: 18.2 },
-        lighting: { ...s.lighting, ambientIntensity: 0.7, sunIntensity: 2.2 },
-        fog: { enabled: true, density: 0.35 },
-        post: { ...s.post, exposure: 1.1, bloom: { enabled: true, intensity: 0.9, threshold: 0.95 } },
-      }),
+      apply: input => {
+        const s = standardLook(input)
+        return {
+          ...s,
+          sky: { ...s.sky, mode: 'physical' },
+          time: { ...s.time, hour: 18.2 },
+          lighting: { ...s.lighting, ambientIntensity: 0.7, sunIntensity: 2.2 },
+          fog: { enabled: true, density: 0.35 },
+          post: { ...s.post, exposure: 1.1, bloom: { enabled: true, intensity: 0.9, threshold: 0.95 } },
+        }
+      },
     },
     {
       id: 'night',
       name: '科技夜景',
-      apply: s => ({
-        ...s,
-        sky: { ...s.sky, mode: 'gradient' },
-        time: { ...s.time, hour: 22 },
-        lighting: { ...s.lighting, ambientIntensity: 1.1, sunIntensity: 1.2 },
-        fog: { enabled: true, density: 0.45 },
-        post: { ...s.post, exposure: 1.15, bloom: { enabled: true, intensity: 1.3, threshold: 0.8 } },
-      }),
+      apply: input => {
+        const s = standardLook(input)
+        return {
+          ...s,
+          sky: { ...s.sky, mode: 'gradient' },
+          time: { ...s.time, hour: 22 },
+          lighting: { ...s.lighting, ambientIntensity: 1.1, sunIntensity: 1.2 },
+          fog: { enabled: true, density: 0.45 },
+          post: { ...s.post, exposure: 1.15, bloom: { enabled: true, intensity: 1.3, threshold: 0.8 } },
+        }
+      },
     },
     {
       id: 'studio',
       name: '展台',
-      apply: s => ({
-        ...s,
-        sky: { ...s.sky, mode: 'color', color: '#1d2126' },
-        time: { ...s.time, hour: 13 },
-        lighting: { ...s.lighting, ambientIntensity: 1.2, sunIntensity: 2.2 },
-        fog: { enabled: false, density: s.fog.density },
-        post: { ...s.post, exposure: 1, bloom: { enabled: true, intensity: 0.6, threshold: 1 } },
-      }),
+      apply: input => {
+        const s = standardLook(input)
+        return {
+          ...s,
+          sky: { ...s.sky, mode: 'color', color: '#1d2126' },
+          time: { ...s.time, hour: 13 },
+          lighting: { ...s.lighting, ambientIntensity: 1.2, sunIntensity: 2.2 },
+          fog: { enabled: false, density: s.fog.density },
+          post: { ...s.post, exposure: 1, bloom: { enabled: true, intensity: 0.6, threshold: 1 } },
+        }
+      },
     },
   ]

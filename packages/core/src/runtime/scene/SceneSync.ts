@@ -31,6 +31,7 @@ import { updatePathMaterial } from './nodes/path'
 import { updatePlainArea } from './nodes/area'
 import { isPartSurface } from '../../engine/ModelLoader'
 import { ModelAnimator } from './ModelAnimator'
+import { CampusMaterials } from './CampusMaterials'
 import { ModelMaterials } from './modelMaterial'
 import { PanelObject } from '../panels/PanelObject'
 import { ImportedAssetResourceRegistry } from './ImportedAssetResourceRegistry'
@@ -120,6 +121,7 @@ function updateAppearance(entry: MountedNode, before: SceneNodeV2, node: SceneNo
 
 export class SceneSync {
   private document: SceneDocumentV2 | null = null
+  private readonly campus = new CampusMaterials()
   private readonly mounted = new Map<string, MountedNode>()
   /** 每个节点挂在哪：父节点 id，顶层是 null。 */
   private readonly attachedTo = new Map<string, string | null>()
@@ -267,6 +269,7 @@ export class SceneSync {
     if (this.disposed) return
     this.disposed = true
     this.stopFrame()
+    this.campus.dispose()
     this.resources.dispose()
     for (const entry of this.mounted.values()) this.disposeNode(entry)
     this.mounted.clear()
@@ -323,17 +326,34 @@ export class SceneSync {
         }
       })
 
+      const styleChanged = this.campus.configure(next.settings.rendering)
       // 3. 更新内容变了的节点。
       for (const node of next.nodes) {
         const entry = this.mounted.get(node.id)
-        if (!entry || entry.node === node) continue
+        if (!entry) continue
+        const restyle = styleChanged && (node.kind === 'model' || node.kind === 'primitive')
+        if (entry.node === node && !restyle) continue
         if (entry.node) updateAppearance(entry, entry.node, node)
         entry.object.name = node.name
         entry.object.visible = node.visible
         applySceneTransform(entry.object, node.transform)
-        if (node.kind === 'model' && (entry.node?.kind !== 'model' || node.model !== entry.node.model)) {
+        if (node.kind === 'primitive' && entry.object instanceof Mesh) {
+          const { shape, height = 3, width = 4, depth = 4 } = node.primitive
+          const paving = shape === 'box' && height <= 0.05 * Math.min(width, depth)
+          entry.object.castShadow = shape !== 'plane' && !(next.settings.rendering?.flatShadows && paving)
+          const map = entry.object.material.map
+          if (map?.userData.ownedPattern) {
+            const filter = Math.max(4, next.settings.rendering?.anisotropy ?? 1)
+            if (map.anisotropy !== filter) {
+              map.anisotropy = filter
+              map.needsUpdate = true
+            }
+          }
+        }
+        if (node.kind === 'model' && (restyle || entry.node?.kind !== 'model' || node.model !== entry.node.model)) {
           const before = entry.node?.kind === 'model' ? entry.node.model : null
-          if (before?.material !== node.model.material || before?.overrides !== node.model.overrides) {
+          const full = restyle || (!before && !!next.settings.rendering) || before?.material !== node.model.material
+          if (full || before?.overrides !== node.model.overrides) {
             const overrides = node.model.overrides
             const changed: Object3D[] = []
             for (const id of new Set([...Object.keys(before?.overrides ?? {}), ...Object.keys(overrides ?? {})])) {
@@ -342,8 +362,10 @@ export class SceneSync {
               part.object.visible = overrides?.[id]?.visible ?? part.visible
               if (before?.overrides?.[id]?.material !== overrides?.[id]?.material) changed.push(part.object)
             }
-            if (before?.material !== node.model.material) entry.materials?.apply(node.model.material, overrides)
-            else if (changed.length) entry.materials?.apply(node.model.material, overrides, changed)
+            if (full) {
+              if (restyle && before) restoreAuthoredMaterials(entry.object)
+              entry.materials?.apply(node.model.material, overrides)
+            } else if (changed.length) entry.materials?.apply(node.model.material, overrides, changed)
           }
           if (!before || before.animation !== node.model.animation) entry.animator?.configure(node.model.animation)
         }
@@ -375,7 +397,7 @@ export class SceneSync {
         next.nodes.some((node, i) => node.id !== previous.nodes[i]?.id || node.parentId !== previous.nodes[i]?.parentId)
       )
         this.sortChildren(next)
-      if (next.nodes !== previous?.nodes) this.host.invalidateContent?.()
+      if (styleChanged || next.nodes !== previous?.nodes) this.host.invalidateContent?.()
     } finally {
       for (const root of this.suspended) if (this.topLevel.has(root)) this.host.addObject(root)
       this.suspended.clear()
@@ -455,7 +477,13 @@ export class SceneSync {
         parts.set(id, { object, depth: (parts.get(parent)?.depth ?? -1) + 1, visible: object.visible })
       })
       const animator = model.animations.length ? new ModelAnimator(model, model.animations) : undefined
-      return { node: null, object: this.tag(model, node), materials: new ModelMaterials(model), parts, animator }
+      return {
+        node: null,
+        object: this.tag(model, node),
+        materials: new ModelMaterials(model, this.campus),
+        parts,
+        animator,
+      }
     } catch (error) {
       this.assertActive()
       this.failed.set(node.id, node.model.assetId)

@@ -47,6 +47,13 @@ const editMenu = computed<MenuSections>(() => {
       { label: '复制', shortcut: mod + 'C', disabled: !whole, action: () => session.nodes.copySelection() },
       { label: '粘贴', shortcut: mod + 'V', disabled: !ui.hasClipboard, action: () => session.nodes.paste() },
       { label: '创建副本', shortcut: mod + 'D', disabled: !whole, action: () => session.nodes.duplicateSelection() },
+      {
+        label: '阵列复制…',
+        disabled: !whole || !session.transformIds.length,
+        action: () => {
+          shell.dialog = 'array'
+        },
+      },
       { label: '删除', shortcut: 'Del', disabled: !whole, action: () => session.nodes.deleteSelection() },
     ],
     [
@@ -58,7 +65,13 @@ const editMenu = computed<MenuSections>(() => {
         action: () => session.nodes.ungroupSelection(),
       },
       { label: '放到地面', shortcut: 'End', disabled: !movable, action: () => session.nodes.dropToGround() },
-      { label: '全选', shortcut: mod + 'A', action: () => session.selectAll() },
+      {
+        label: '全选',
+        shortcut: mod + 'A',
+        disabled: session.drawingActive || !!ui.placing,
+        action: () => session.selectAll(),
+      },
+      { label: '框选', shortcut: 'Shift + 拖动', action: () => session.setTool('marquee') },
     ],
   ]
 })
@@ -97,6 +110,10 @@ const viewMenu = computed<MenuSections>(() => {
         checked: helpers.grid,
         checkbox: true,
         action: () => session.updateSettings(s => void (s.helpers.grid = !s.helpers.grid), '网格'),
+      },
+      {
+        label: session.doc.value.settings.ground.enabled ? '删除默认地面' : '恢复默认地面',
+        action: () => session.toggleGround(),
       },
       {
         label: '坐标轴',

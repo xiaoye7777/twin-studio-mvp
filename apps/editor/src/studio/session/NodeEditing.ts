@@ -272,23 +272,137 @@ export class NodeEditing {
     this.session.edit('调整层级', draft => reparentNodes(draft, ids, parentId, beforeId))
   }
 
-  /** 把选中的对象放到地面上。面板不算：它就是飘在空中的。 */
-  dropToGround(): void {
-    const doc = this.session.doc.value
-    const ids = topmost(doc, this.session.selection.value).filter(id => nodeById(doc, id)?.kind !== 'panel')
-    const offsets = ids.map(id => {
+  /** 只量有几何边界的对象，空组和未挂载的模型不能参与边界运算。 */
+  private selectionBounds() {
+    return this.session.transformIds.flatMap(id => {
       const object = this.session.sync.objectFor(id)
-      const box = object ? new Box3().setFromObject(object, true) : null
-      return box && !box.isEmpty() ? -box.min.y : 0
+      if (!object) return []
+      object.updateWorldMatrix(true, false)
+      const box = new Box3().setFromObject(object, true)
+      return box.isEmpty() ? [] : [{ id, box }]
     })
-    this.session.edit('放到地面', draft => {
-      ids.forEach((id, index) => {
-        const node = nodeById(draft, id)
-        const offset = offsets[index] ?? 0
-        if (!node || Math.abs(offset) < 1e-6) return
-        const world = worldMatrixOf(draft, id).premultiply(new Matrix4().makeTranslation(0, offset, 0))
-        node.transform = transformOf(worldMatrixOf(draft, node.parentId).invert().multiply(world))
-      })
+  }
+
+  align(axis: 0 | 2, edge: 'min' | 'center' | 'max'): void {
+    const entries = this.selectionBounds()
+    if (entries.length < 2) return
+    const values = entries.map(({ box }) =>
+      edge === 'center' ? (box.min.getComponent(axis) + box.max.getComponent(axis)) / 2 : box[edge].getComponent(axis),
+    )
+    const goal =
+      edge === 'min'
+        ? values.reduce((a, b) => Math.min(a, b))
+        : edge === 'max'
+          ? values.reduce((a, b) => Math.max(a, b))
+          : values.reduce((a, b) => a + b, 0) / values.length
+    this.shiftWorld(
+      '对齐',
+      entries.map(item => item.id),
+      values.map(value => goal - value),
+      axis,
+    )
+  }
+
+  distribute(axis: 0 | 2): void {
+    const entries = this.selectionBounds()
+      .map(({ id, box }) => ({
+        id,
+        center: (box.min.getComponent(axis) + box.max.getComponent(axis)) / 2,
+      }))
+      .sort((a, b) => a.center - b.center)
+    if (entries.length < 3) return
+    const first = entries[0]!.center
+    const step = (entries.at(-1)!.center - first) / (entries.length - 1)
+    this.shiftWorld(
+      '均匀分布',
+      entries.map(item => item.id),
+      entries.map((item, i) => first + i * step - item.center),
+      axis,
+    )
+  }
+
+  dropToGround(): void {
+    const entries = this.selectionBounds().filter(({ id }) => this.session.node(id)?.kind !== 'panel')
+    this.shiftWorld(
+      '放到地面',
+      entries.map(item => item.id),
+      entries.map(item => -item.box.min.y),
+      1,
+    )
+  }
+
+  arrayDuplicate(count: number, spacing: [number, number, number]): void {
+    const ids = this.session.transformIds
+    if (!ids.length || !Number.isInteger(count) || count < 1 || count > 200 || !spacing.every(Number.isFinite)) return
+    let created: string[] = []
+    this.session.edit(`阵列 ${count} 份`, draft => {
+      created = duplicateNodes(draft, ids, spacing, count)
     })
+    if (created.length) this.session.select([...ids, ...created])
+  }
+
+  nudge(direction: 'up' | 'down' | 'left' | 'right' | 'raise' | 'lower', coarse = false): void {
+    const ids = this.session.transformIds
+    if (!ids.length) return
+    const step = coarse ? 1 : 0.1
+    if (direction === 'raise' || direction === 'lower') {
+      return this.shiftWorld(
+        '微调位置',
+        ids,
+        ids.map(() => (direction === 'raise' ? step : -step)),
+        1,
+        'nudge',
+      )
+    }
+    // The camera's forward on the ground, snapped to the nearest world axis.
+    const forward = this.session.engine.camera.getWorldDirection(new Vector3()).setY(0)
+    const alongX = Math.abs(forward.x) > Math.abs(forward.z)
+    const sign = Math.sign(alongX ? forward.x : forward.z) || 1
+    let axis: 0 | 2
+    let amount: number
+    if (direction === 'up' || direction === 'down') {
+      axis = alongX ? 0 : 2
+      amount = (direction === 'up' ? step : -step) * sign
+    } else {
+      // Right of forward: (x, z) → (-z, x).
+      axis = alongX ? 2 : 0
+      amount = (direction === 'right' ? step : -step) * (alongX ? sign : -sign)
+    }
+    this.shiftWorld(
+      '微调位置',
+      ids,
+      ids.map(() => amount),
+      axis,
+      'nudge',
+    )
+  }
+
+  /** 只把世界位移换算到父空间。保留原旋转和带符号的缩放，避免分解镜像矩阵。 */
+  private shiftWorld(
+    label: string,
+    ids: readonly string[],
+    offsets: readonly number[],
+    axis: 0 | 1 | 2,
+    coalesce?: string,
+  ): void {
+    if (!ids.length) return
+    const doc = this.session.doc.value
+    const indices = new Map(doc.nodes.map((node, index) => [node.id, index]))
+    this.session.edit(
+      label,
+      draft => {
+        ids.forEach((id, i) => {
+          const offset = offsets[i] ?? 0
+          if (!Number.isFinite(offset) || Math.abs(offset) < 1e-6) return
+          const node = draft.nodes[indices.get(id)!]
+          if (!node) return
+          const parent = worldMatrixOf(doc, node.parentId)
+          if (parent.determinant() === 0) return
+          const delta = new Vector3().setComponent(axis, offset).applyMatrix4(parent.invert().setPosition(0, 0, 0))
+          node.transform.position = new Vector3(...node.transform.position).add(delta).toArray()
+        })
+      },
+      coalesce ? { coalesceKey: `${coalesce}:${ids.join(',')}` } : {},
+    )
   }
 }

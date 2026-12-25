@@ -5,6 +5,12 @@ const shell = useShell()
 const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'
 const shortcuts = [
   ['Q / W / E / R', '选择 / 移动 / 旋转 / 等比缩放'],
+  [mod + '+A', '全选未锁定的顶层对象'],
+  ['Shift / ' + mod + ' + 单击', '多选或取消选中'],
+  ['Shift + 拖动', '框选（加 ' + mod + ' 追加）'],
+  ['Shift + 单击', '场景树连续选择'],
+  ['Alt + 单击', '直接选中组内对象'],
+  ['方向键 / PageUp、PageDown', '水平微调 / 升降（Shift ×10）'],
   ['F', '聚焦选中对象或部件'],
   ['0 / 7 / 1 / 3', '透视 / 顶 / 前 / 右视图'],
   ['P / Esc', '进入 / 退出预览'],

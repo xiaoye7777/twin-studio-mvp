@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** 三维视口：画布、左侧编辑快捷栏、顶部固定视角、接收拖进来的模型、放置面板和预览的提示、右键菜单。 */
 import { ElMessage } from 'element-plus'
-import { Expand, MousePointer2, Move, Rotate3d, Scaling, Spline, SquareDashed, Ruler } from 'lucide-vue-next'
+import { Expand, BoxSelect, MousePointer2, Move, Rotate3d, Scaling, Spline, SquareDashed, Ruler } from 'lucide-vue-next'
 import { computed, inject, ref } from 'vue'
 import { ASSET_DRAG_MIME, readAssetDrag } from '@/library/assetDrag'
 import { useShell } from '@/studio/shell'
@@ -22,6 +22,7 @@ const nodeCount = computed(() => sessionRef.value?.doc.value.nodes.length ?? 0)
 const editing = computed(() => ui.value?.mode === 'edit')
 const tools: Array<{ id: EditorTool; icon: unknown; label: string; key: string }> = [
   { id: 'select', icon: MousePointer2, label: '选择', key: 'Q' },
+  { id: 'marquee', icon: BoxSelect, label: '框选', key: 'Shift + 拖动' },
   { id: 'translate', icon: Move, label: '移动', key: 'W' },
   { id: 'rotate', icon: Rotate3d, label: '旋转', key: 'E' },
   { id: 'scale', icon: Scaling, label: '等比缩放', key: 'R' },
@@ -75,7 +76,10 @@ function onDrop(event: DragEvent): void {
 <template>
   <div
     class="viewport"
-    :class="{ 'is-dropping': dropping, 'is-placing': !!ui?.placing || session?.drawingActive }"
+    :class="{
+      'is-dropping': dropping,
+      'is-placing': !!ui?.placing || session?.drawingActive || ui?.tool === 'marquee' || !!ui?.marquee,
+    }"
     data-testid="viewport"
     @dragover="onDragOver"
     @dragleave="dropping = false"
@@ -84,6 +88,20 @@ function onDrop(event: DragEvent): void {
     <canvas ref="canvas" class="viewport__canvas" data-testid="viewport-canvas" aria-label="三维场景" tabindex="-1" />
 
     <template v-if="session && ui?.ready">
+      <div
+        v-if="editing && ui.marquee"
+        class="viewport__marquee"
+        data-testid="marquee"
+        :style="{
+          left: ui.marquee.left + 'px',
+          top: ui.marquee.top + 'px',
+          width: ui.marquee.width + 'px',
+          height: ui.marquee.height + 'px',
+        }"
+      />
+      <div v-if="editing && ui.tool === 'marquee' && !ui.placing" class="viewport__hint s-float" role="status">
+        拖动框选 · Ctrl / ⌘ 追加 · Esc 退出
+      </div>
       <!-- 编辑快捷栏 -->
       <div v-if="editing" class="viewport__tools s-float" data-testid="viewport-tools">
         <button
@@ -92,8 +110,10 @@ function onDrop(event: DragEvent): void {
           class="s-icon-btn"
           :class="{ 'is-active': ui.tool === tool.id }"
           :title="`${tool.label}（${tool.key}）`"
+          :aria-label="tool.label"
+          :aria-pressed="ui.tool === tool.id"
           :data-testid="`tool-${tool.id}`"
-          @click="session.setTool(tool.id)"
+          @click="session.setTool(tool.id === 'marquee' && ui.tool === tool.id ? 'select' : tool.id)"
         >
           <component :is="tool.icon" :size="15" />
         </button>
@@ -220,6 +240,13 @@ function onDrop(event: DragEvent): void {
 }
 .viewport.is-placing .viewport__canvas {
   cursor: crosshair;
+}
+.viewport__marquee {
+  position: absolute;
+  box-sizing: border-box;
+  pointer-events: none;
+  border: 1px solid var(--s-accent);
+  background: color-mix(in srgb, var(--s-accent) 16%, transparent);
 }
 .viewport__tools {
   position: absolute;

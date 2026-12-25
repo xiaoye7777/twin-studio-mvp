@@ -25,6 +25,8 @@ import type { QualityProfile } from './quality'
 
 /** The authored look, independent of the device. */
 export interface PostSettings {
+  tone?: 'neutral' | 'aces'
+  antialias?: 'auto' | 'fxaa' | 'smaa'
   bloom: { enabled: boolean; intensity: number; threshold: number }
   vignette: boolean
   /** -1 … 1 */
@@ -120,9 +122,11 @@ export class RenderPipeline {
     // selecting and hovering never recompile shaders. The cheapest tier skips hover outlines.
     const channels: OutlineChannel[] =
       this.profile.level === 'low' ? ['selection', 'effect'] : ['selection', 'effect', 'hover']
+    const aa = !this.post.antialias || this.post.antialias === 'auto' ? this.profile.antialias : this.post.antialias
     const signature = JSON.stringify([
       bloom,
-      this.profile.antialias,
+      aa,
+      this.post.tone,
       this.profile.extras,
       this.post.vignette,
       this.post.contrast !== 0,
@@ -178,10 +182,14 @@ export class RenderPipeline {
       effects.push(this.saturation)
     }
     // Khronos PBR Neutral keeps materials' base colours (brand colours, equipment paint) true on screen.
-    effects.push(new ToneMappingEffect({ mode: ToneMappingMode.NEUTRAL }))
+    effects.push(
+      new ToneMappingEffect({
+        mode: this.post.tone === 'aces' ? ToneMappingMode.ACES_FILMIC : ToneMappingMode.NEUTRAL,
+      }),
+    )
     if (this.post.vignette) effects.push(new VignetteEffect({ offset: 0.3, darkness: 0.45 }))
     effects.push(
-      this.profile.antialias === 'smaa'
+      aa === 'smaa'
         ? new SMAAEffect({ preset: this.profile.extras ? SMAAPreset.ULTRA : SMAAPreset.MEDIUM })
         : new FXAAEffect(),
     )

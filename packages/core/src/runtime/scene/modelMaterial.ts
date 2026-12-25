@@ -1,4 +1,5 @@
 import { Color, Mesh, type Object3D, type Material, type MeshStandardMaterial, type Texture } from 'three'
+import type { CampusMaterials } from './CampusMaterials'
 import type { ModelMaterial } from '../../domain/scene'
 
 type Look = Partial<
@@ -54,9 +55,12 @@ export class ModelMaterials {
   private readonly uses = new Map<string, number>()
 
   // Imported originals are shared and never edited. Only inspect a subtree on its first selection.
-  private readonly baseMaterials = new WeakMap<Object3D, { first?: Material & Look; textured: boolean }>()
+  private baseMaterials = new WeakMap<Object3D, { first?: Material & Look; textured: boolean }>()
 
-  constructor(private readonly root: Object3D) {
+  constructor(
+    private readonly root: Object3D,
+    private readonly campus?: CampusMaterials,
+  ) {
     root.traverse(node => {
       if (node instanceof Mesh) this.originals.set(node, node.material)
     })
@@ -68,8 +72,9 @@ export class ModelMaterials {
       const result: { first?: Material & Look; textured: boolean } = { textured: false }
       part.traverse(object => {
         if (!(object instanceof Mesh) || (result.first && result.textured)) return
-        const source = this.originals.get(object)
-        if (!source) return
+        const raw = this.originals.get(object)
+        if (!raw) return
+        const source = this.campus?.resolve(object, raw) ?? raw
         const first = Array.isArray(source) ? source[0] : source
         if (first) result.first ??= first
         result.textured ||= Array.isArray(source)
@@ -94,6 +99,7 @@ export class ModelMaterials {
     overrides?: Record<string, { material?: ModelMaterial }>,
     roots?: readonly Object3D[],
   ): void {
+    if (!roots) this.baseMaterials = new WeakMap()
     const updated = new Set<string>()
     const changed = new Set<Mesh>()
     if (roots)
@@ -103,7 +109,9 @@ export class ModelMaterials {
         })
     const unused = new Set<string>()
     for (const mesh of roots ? changed : this.originals.keys()) {
-      const original = this.originals.get(mesh)!
+      const raw = this.originals.get(mesh)!
+      this.campus?.applyShadow(mesh, raw)
+      const original = this.campus?.resolve(mesh, raw) ?? raw
       for (const key of this.slots.get(mesh) ?? []) {
         const remaining = this.uses.get(key)! - 1
         this.uses.set(key, remaining)

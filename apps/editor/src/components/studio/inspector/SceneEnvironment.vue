@@ -1,11 +1,17 @@
 <script setup lang="ts">
 /**
  * 右栏「环境」页：什么都没选时显示。氛围预设、天空与时间、光照、后期效果、雾与天气。
- * 地面（地块）不在这里改，用场景默认值。
+ * 移除默认地面后仍可在逻辑地平面放置对象。
  */
-import { Moon, Sun, Sunrise, Warehouse } from 'lucide-vue-next'
+import { Building2, Box, Moon, Sun, Sunrise, Warehouse } from 'lucide-vue-next'
 import { computed } from 'vue'
-import { scenePresets, type QualitySetting, type SceneSettingsV2, type SkyMode } from '@twin-studio/core'
+import {
+  defaultRendering,
+  scenePresets,
+  type QualitySetting,
+  type SceneSettingsV2,
+  type SkyMode,
+} from '@twin-studio/core'
 import UiColor from '@/components/ui/UiColor.vue'
 import UiRow from '@/components/ui/UiRow.vue'
 import UiSection from '@/components/ui/UiSection.vue'
@@ -17,9 +23,32 @@ import { useSession } from '@/studio/context'
 const session = useSession()
 const settings = computed(() => session.doc.value.settings)
 
+const rendering = computed(() => settings.value.rendering ?? defaultRendering)
+function renderOption(patch: Partial<typeof defaultRendering>) {
+  session.updateSettings(s => {
+    s.rendering = { ...(s.rendering ?? defaultRendering), ...patch }
+  }, '渲染设置')
+}
+const switches = [
+  ['campusLight', '园区天光', '用天空、地平线和太阳生成日间反射，HDR 天空优先'],
+  ['flatShadows', '地面防条纹', '路面、草地等材质只接收阴影，按场景大小调整阴影偏移'],
+  ['glass', '玻璃反射', '增强名称中含 glass 或玻璃的材质，保留手动覆盖'],
+  ['foliage', '树叶细节', '为有 UV 且没有贴图的叶片材质补充叶簇纹理'],
+  ['mergeStatic', '静态合批', '合并绘制同材质的静态小网格，保留部件选择和交互'],
+] as const
+
 /** 预设卡片上的图标和天空示意色。 */
-const presetIcons: Record<string, unknown> = { day: Sun, dusk: Sunrise, night: Moon, studio: Warehouse }
+const presetIcons: Record<string, unknown> = {
+  campus: Building2,
+  default: Box,
+  day: Sun,
+  dusk: Sunrise,
+  night: Moon,
+  studio: Warehouse,
+}
 const presetPreview: Record<string, string> = {
+  campus: 'linear-gradient(160deg,#73a4cf 0%,#ddebf3 56%,#9caba1 57%,#597c42 100%)',
+  default: 'linear-gradient(180deg,#628ac4,#9eb6d7 62%,#505962 63%)',
   day: 'linear-gradient(180deg, #4d82c4 0%, #c9dbe9 62%, #6f7378 63%, #4a4e53 100%)',
   dusk: 'linear-gradient(180deg, #33456e 0%, #f0a564 60%, #4d4542 61%, #2f2b2a 100%)',
   night: 'linear-gradient(180deg, #03050a 0%, #122036 60%, #0e141c 61%, #080b10 100%)',
@@ -80,6 +109,57 @@ const qualityOptions: Array<{ value: QualitySetting; label: string }> = [
       </div>
     </UiSection>
 
+    <UiSection title="渲染细节">
+      <UiRow v-for="[key, label, hint] in switches" :key="key" :label="label" :hint="hint">
+        <UiSwitch :model-value="rendering[key]" @update:model-value="renderOption({ [key]: $event })" />
+      </UiRow>
+      <UiRow label="纹理过滤" hint="提高远处路面和屋顶的纹理清晰度，受显卡能力限制">
+        <UiSegmented
+          :model-value="rendering.anisotropy"
+          :options="
+            [
+              { value: 1, label: '原始' },
+              { value: 4, label: '4×' },
+              { value: 8, label: '8×' },
+            ] as const
+          "
+          @update:model-value="renderOption({ anisotropy: $event })"
+        />
+      </UiRow>
+      <UiRow label="色调映射">
+        <UiSegmented
+          :model-value="rendering.tone"
+          :options="
+            [
+              { value: 'neutral', label: '中性' },
+              { value: 'aces', label: 'ACES' },
+            ] as const
+          "
+          @update:model-value="renderOption({ tone: $event })"
+        />
+      </UiRow>
+      <UiRow label="抗锯齿" hint="自动跟随画质档位。SMAA 更细致，FXAA 更省性能">
+        <UiSegmented
+          :model-value="rendering.antialias"
+          :options="
+            [
+              { value: 'auto', label: '自动' },
+              { value: 'smaa', label: 'SMAA' },
+              { value: 'fxaa', label: 'FXAA' },
+            ] as const
+          "
+          @update:model-value="renderOption({ antialias: $event })"
+        />
+      </UiRow>
+    </UiSection>
+    <UiSection title="默认地面" :collapsible="false">
+      <template #actions>
+        <button class="s-btn s-btn--sm" data-testid="toggle-ground" @click="session.toggleGround()">
+          {{ settings.ground.enabled ? '删除地面' : '恢复地面' }}
+        </button>
+      </template>
+      <p class="env__note s-hint">编辑网格独立显示，可在「视图」中关闭。</p>
+    </UiSection>
     <UiSection title="天空与时间">
       <UiRow label="天空">
         <UiSegmented
@@ -276,7 +356,7 @@ const qualityOptions: Array<{ value: QualitySetting; label: string }> = [
 <style scoped>
 .presets {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
   padding: 0 10px;
 }
@@ -295,7 +375,7 @@ const qualityOptions: Array<{ value: QualitySetting; label: string }> = [
 .preset__sky {
   display: grid;
   width: 100%;
-  aspect-ratio: 1.2;
+  aspect-ratio: 2;
   place-items: center;
   border: 1px solid var(--s-line-2);
   border-radius: 6px;

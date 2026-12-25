@@ -22,6 +22,7 @@ export type PublicTypeChecks = [
   Assert<Fits<Core.ViewerRuntimeState, Public.ViewerRuntimeState>>,
   Assert<Fits<Core.TwinSceneViewerPublicApi, Public.TwinSceneViewerPublicApi>>,
   Assert<Fits<Core.SceneDocumentV2, Public.SceneDocumentV2>>,
+  Assert<Same<Core.SceneSettingsV2['rendering'], Public.SceneSettingsV2['rendering']>>,
   Assert<Same<Core.ViewerQuality, Public.ViewerQuality>>,
   Assert<Fits<typeof Core.SCENE_DOCUMENT_VERSION, typeof Public.SCENE_DOCUMENT_VERSION>>,
 ]

@@ -28,6 +28,8 @@ export function useStudioShortcuts(
       return
     }
     if (shell.dialog) return
+    if (key === 'escape' && s.pointer.cancelMarquee()) return event.preventDefault()
+    if (key === 'escape' && s.ui.tool === 'marquee' && !s.ui.placing) return run(() => s.setTool('select'))
     if (key === '?' && !mod)
       return run(() => {
         shell.dialog = 'shortcuts'
@@ -56,6 +58,18 @@ export function useStudioShortcuts(
     if (mod && key === 'a') return run(() => s.selectAll())
     if (mod && key === 'g') return run(() => (event.shiftKey ? s.nodes.ungroupSelection() : s.nodes.groupSelection()))
     if (mod) return
+    if (!s.ui.selectedPart && !s.drawingActive && !s.ui.placing && s.selection.value.length && !s.gizmo.dragging) {
+      const direction = {
+        arrowup: 'up',
+        arrowdown: 'down',
+        arrowleft: 'left',
+        arrowright: 'right',
+        pageup: 'raise',
+        pagedown: 'lower',
+      } as const
+      if (Object.hasOwn(direction, key))
+        return run(() => s.nodes.nudge(direction[key as keyof typeof direction], event.shiftKey))
+    }
     switch (key) {
       case 'f':
         return run(() => void s.focusSelection())
@@ -88,6 +102,15 @@ export function useStudioShortcuts(
         return run(() => void s.viewFrom('perspective'))
     }
   }
-  onMounted(() => window.addEventListener('keydown', onKeyDown))
-  onBeforeUnmount(() => window.removeEventListener('keydown', onKeyDown))
+  const onKeyUp = (event: KeyboardEvent) => {
+    if (/^(Arrow|Page)/.test(event.key)) session.value?.commit()
+  }
+  onMounted(() => {
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keyup', onKeyUp)
+  })
+  onBeforeUnmount(() => {
+    window.removeEventListener('keydown', onKeyDown)
+    window.removeEventListener('keyup', onKeyUp)
+  })
 }

@@ -441,7 +441,16 @@ const menuSections = computed<MenuSections>(() => {
       </div>
     </div>
     <div class="tree__footer s-hint">
-      {{ session.doc.value.nodes.length }} 个对象 · 已选 {{ session.selection.value.length }}
+      <span>{{ session.doc.value.nodes.length }} 个对象 · 已选 {{ session.selection.value.length }}</span>
+      <button
+        class="s-btn s-btn--sm"
+        data-testid="tree-select-all"
+        :disabled="!session.doc.value.nodes.length || session.drawingActive || !!session.ui.placing"
+        title="全选未锁定的顶层对象（Ctrl / ⌘ + A）"
+        @click="session.selectAll()"
+      >
+        全选
+      </button>
     </div>
 
     <UiMenu v-if="menu.visible" :x="menu.x" :y="menu.y" :sections="menuSections" @close="menu.close()" />
@@ -618,6 +627,10 @@ const menuSections = computed<MenuSections>(() => {
   color: var(--s-accent-2);
 }
 .tree__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
   flex-shrink: 0;
   padding: 6px 12px;
   border-top: 1px solid var(--s-line);

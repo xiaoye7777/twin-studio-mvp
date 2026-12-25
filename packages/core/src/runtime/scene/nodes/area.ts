@@ -26,12 +26,20 @@ import { sceneTime, applyPattern, flowPattern } from './shared'
 
 const wallShader = {
   vertexShader: /* glsl */ `
+    #include <common>
+    #include <logdepthbuf_pars_vertex>
     varying vec2 vUv;
-    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      #include <logdepthbuf_vertex>
+    }`,
   fragmentShader: /* glsl */ `
+    #include <logdepthbuf_pars_fragment>
     uniform vec3 color; uniform float opacity; uniform float time;
     varying vec2 vUv;
     void main() {
+      #include <logdepthbuf_fragment>
       float fade = pow(1.0 - vUv.y, 1.6);
       float scan = smoothstep(0.0, 0.08, 0.08 - abs(fract(time * 0.35) - vUv.y)) * 0.8;
       gl_FragColor = vec4(color * (1.2 + scan * 2.0), opacity * (fade * 0.85 + scan * 0.6));

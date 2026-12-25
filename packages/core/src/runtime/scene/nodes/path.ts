@@ -21,6 +21,8 @@ import { sceneTime } from './shared'
 
 const flowShader = {
   vertexShader: /* glsl */ `
+    #include <common>
+    #include <logdepthbuf_pars_vertex>
     varying vec2 vUv;
     #include <fog_pars_vertex>
     void main() {
@@ -28,13 +30,16 @@ const flowShader = {
       vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
       gl_Position = projectionMatrix * mvPosition;
       #include <fog_vertex>
+      #include <logdepthbuf_vertex>
     }`,
   fragmentShader: /* glsl */ `
+    #include <logdepthbuf_pars_fragment>
     uniform vec3 color; uniform float opacity; uniform float time; uniform float speed; uniform float repeat;
     uniform float ribbon;
     varying vec2 vUv;
     #include <fog_pars_fragment>
     void main() {
+      #include <logdepthbuf_fragment>
       float along = vUv.x * repeat - time * speed;
       float pulse = smoothstep(0.0, 0.55, fract(along)) * (1.0 - smoothstep(0.55, 0.62, fract(along)));
       float edge = ribbon > 0.5 ? 1.0 - smoothstep(0.35, 0.5, abs(vUv.y - 0.5)) : 1.0;

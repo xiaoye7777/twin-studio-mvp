@@ -135,11 +135,21 @@ function ripple(effect: EffectInstance): EffectVisual {
 }
 
 const radarShader = {
-  vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  vertexShader: /* glsl */ `
+    #include <common>
+    #include <logdepthbuf_pars_vertex>
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      #include <logdepthbuf_vertex>
+    }`,
   fragmentShader: /* glsl */ `
+    #include <logdepthbuf_pars_fragment>
     uniform vec3 color; uniform float opacity; uniform float angle;
     varying vec2 vUv;
     void main() {
+      #include <logdepthbuf_fragment>
       vec2 p = vUv * 2.0 - 1.0;
       float r = length(p);
       if (r > 1.0) discard;
@@ -175,11 +185,21 @@ function radar(effect: EffectInstance): EffectVisual {
 }
 
 const wallShader = {
-  vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  vertexShader: /* glsl */ `
+    #include <common>
+    #include <logdepthbuf_pars_vertex>
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      #include <logdepthbuf_vertex>
+    }`,
   fragmentShader: /* glsl */ `
+    #include <logdepthbuf_pars_fragment>
     uniform vec3 color; uniform float opacity; uniform float time;
     varying vec2 vUv;
     void main() {
+      #include <logdepthbuf_fragment>
       float fade = pow(1.0 - vUv.y, 1.4);
       float stripes = 0.5 + 0.5 * sin((vUv.y * 10.0 - time * 2.0) * 3.14159);
       gl_FragColor = vec4(color * 1.5, opacity * fade * (0.55 + 0.45 * stripes));
@@ -224,11 +244,21 @@ function fence(effect: EffectInstance): EffectVisual {
 }
 
 const beamShader = {
-  vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  vertexShader: /* glsl */ `
+    #include <common>
+    #include <logdepthbuf_pars_vertex>
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      #include <logdepthbuf_vertex>
+    }`,
   fragmentShader: /* glsl */ `
+    #include <logdepthbuf_pars_fragment>
     uniform vec3 color; uniform float opacity; uniform float pulse;
     varying vec2 vUv;
     void main() {
+      #include <logdepthbuf_fragment>
       float fade = pow(1.0 - vUv.y, 1.8);
       float core = 1.0 - abs(vUv.x - 0.5) * 2.0;
       gl_FragColor = vec4(color * 2.0, opacity * fade * (0.35 + 0.65 * core) * pulse);

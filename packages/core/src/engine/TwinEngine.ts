@@ -118,7 +118,10 @@ export class TwinEngine {
     else this.spatialRevision++
     this.renderer.shadowMap.needsUpdate = true
     // Animated branches never participate in static batches.
-    if (!animationOnly) this.batches.invalidate()
+    if (!animationOnly) {
+      this.batches.invalidate()
+      if (this.settings?.rendering?.flatShadows) this.contentDirty = true
+    }
   }
 
   constructor(
@@ -127,6 +130,8 @@ export class TwinEngine {
   ) {
     this.renderer = new WebGLRenderer({
       canvas,
+      // Centimetres between paving and markings must remain distinguishable kilometres away.
+      logarithmicDepthBuffer: true,
       antialias: false,
       powerPreference: 'high-performance',
       preserveDrawingBuffer: options.preserveDrawingBuffer ?? false,
@@ -218,9 +223,13 @@ export class TwinEngine {
 
   /** Applies authored scene settings (sky, light, fog, post-processing). */
   async applySettings(settings: SceneSettingsV2, options: { hdrUrl?: string | null } = {}): Promise<void> {
+    if (this.settings?.rendering?.flatShadows !== settings.rendering?.flatShadows) this.contentDirty = true
     this.settings = settings
     this.settingsOptions = options
+    this.batches.setMergeStatic(settings.rendering?.mergeStatic ?? false)
     this.pipeline.setPost({
+      tone: settings.rendering?.tone ?? 'neutral',
+      antialias: settings.rendering?.antialias ?? 'auto',
       bloom: settings.post.bloom,
       vignette: settings.post.vignette,
       contrast: settings.post.contrast,
@@ -466,9 +475,27 @@ export class TwinEngine {
     this.camera.updateProjectionMatrix()
   }
 
-  private updateContentBounds(): void {
+  private updateContentBounds(precise = true): void {
     this.contentBounds.makeEmpty()
-    for (const object of this.pickables) if (object.visible) this.contentBounds.expandByObject(object, true)
+    for (const object of this.pickables) if (object.visible) this.contentBounds.expandByObject(object, precise)
+  }
+
+  // A large decorative lawn can be many times wider than the buildings. Spend
+  // shadow-map texels on the objects that actually cast shadows.
+  private casterBounds() {
+    if (!this.settings?.rendering?.flatShadows) return
+    const box = new Box3(),
+      local = new Box3()
+    this.content.traverseVisible(mesh => {
+      if (!(mesh instanceof Mesh) || !mesh.castShadow) return
+      if ('isInstancedMesh' in mesh || 'isSkinnedMesh' in mesh) {
+        box.expandByObject(mesh)
+        return
+      }
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
+      if (mesh.geometry.boundingBox) box.union(local.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld))
+    })
+    return box
   }
 
   private readonly frame = (): void => {
@@ -490,8 +517,8 @@ export class TwinEngine {
     if (this.contentDirty && elapsed - this.contentBoundsTimer > 0.5) {
       this.contentDirty = false
       this.contentBoundsTimer = elapsed
-      this.updateContentBounds()
-      this.atmosphere.setContentBounds(this.contentBounds)
+      this.updateContentBounds(!this.settings?.rendering?.flatShadows)
+      this.atmosphere.setContentBounds(this.contentBounds, this.casterBounds())
       this.renderer.shadowMap.needsUpdate = true
     }
     this.atmosphere.update(delta, this.camera.position, this.rig.controls.getTarget(this.weatherFocus))

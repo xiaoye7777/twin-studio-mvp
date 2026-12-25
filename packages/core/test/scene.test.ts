@@ -146,6 +146,7 @@ describe('loadSceneDocument', () => {
 describe('scene presets', () => {
   it('change the look but leave the ground and weather alone', () => {
     const settings = createEmptyDocument('p', '场景').settings
+    settings.ground.enabled = false
     settings.weather = { kind: 'rain', intensity: 0.8 }
     for (const preset of scenePresets) {
       const next = preset.apply(settings)
@@ -186,6 +187,29 @@ describe('scene edits', () => {
     const [copy] = duplicateNodes(document, ['a'], [5, 0, 0])
     expect(document.nodes.find(node => node.id === copy)?.transform.position).toEqual([5, 0, 0])
     expect(document.bindings).toHaveLength(1)
+  })
+
+  it('keeps each array step independent, including child panels, effects and interaction targets', () => {
+    const doc = documentWith(panelGroup('labels'), panel('p', 'labels', 'a'), model('a'), model('b'))
+    const source = { type: 'asset-instance', instanceId: 'a' } as const
+    const target = { type: 'asset-instance', instanceId: 'b' } as const
+    doc.effects = [createEffect('beam', source)]
+    doc.interactions = [{ id: 'click', enabled: true, source, trigger: 'click', action: { type: 'focus', target } }]
+    doc.bindings = [{ id: 'binding', target: source, device: { id: 'D', name: 'D' }, variables: [] }]
+    const copies = duplicateNodes(doc, ['labels', 'p', 'a', 'b'], [5, -1, 2], 3)
+    expect(copies).toHaveLength(9)
+    expect(doc.nodes).toHaveLength(16)
+    expect(doc.bindings).toHaveLength(1)
+    expect(doc.interactions).toHaveLength(4)
+    expect(doc.effects).toHaveLength(4)
+    for (let i = 1; i <= 3; i++) {
+      const [group, a, b] = copies.slice((i - 1) * 3, i * 3)
+      expect(nodeById(doc, a!)?.transform.position).toEqual([5 * i, -i, 2 * i])
+      expect(doc.nodes.find(n => n.parentId === group)).toMatchObject({ panel: { targetNodeId: a } })
+      expect(doc.effects[i]?.target).toMatchObject({ instanceId: a })
+      expect(doc.interactions[i]).toMatchObject({ source: { instanceId: a }, action: { target: { instanceId: b } } })
+    }
+    expect(new Set(doc.nodes.map(n => n.id)).size).toBe(16)
   })
 
   it('a copied panel links to the copy of its object when both are copied', () => {

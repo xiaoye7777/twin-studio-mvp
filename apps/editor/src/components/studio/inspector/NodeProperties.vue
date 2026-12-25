@@ -1,6 +1,20 @@
 <script setup lang="ts">
-/** 选中对象时右栏的「属性」页签：基本属性和变换。多选时只改显隐和锁定。 */
-import { computed } from 'vue'
+/** 选中对象时右栏的「属性」页签：基本属性和变换。多选时支持整体等比缩放。 */
+import {
+  AlignCenterHorizontal,
+  AlignCenterVertical,
+  AlignEndHorizontal,
+  AlignEndVertical,
+  AlignHorizontalDistributeCenter,
+  AlignStartHorizontal,
+  AlignStartVertical,
+  AlignVerticalDistributeCenter,
+  ArrowDownToLine,
+  Copy,
+  Group,
+} from 'lucide-vue-next'
+import { useShell } from '@/studio/shell'
+import { computed, ref, watch } from 'vue'
 import type { SceneNodeV2, SceneTransform } from '@twin-studio/core'
 import UiNumber from '@/components/ui/UiNumber.vue'
 import UiRow from '@/components/ui/UiRow.vue'
@@ -16,10 +30,15 @@ import PanelInstanceFields from './PanelInstanceFields.vue'
 
 const props = defineProps<{ nodes: SceneNodeV2[] }>()
 const session = useSession()
+const shell = useShell()
 const node = computed(() => (props.nodes.length === 1 ? props.nodes[0]! : null))
 const ids = computed(() => props.nodes.map(item => item.id))
 const allVisible = computed(() => props.nodes.every(item => item.visible))
 const allLocked = computed(() => props.nodes.every(item => item.locked))
+const percent = ref(50)
+const transformCount = computed(() => session.transformIds.length)
+const canScale = computed(() => transformCount.value > 0)
+watch(session.selection, () => (percent.value = 50))
 const axes = [
   { label: 'X', color: 'var(--s-x)' },
   { label: 'Y', color: 'var(--s-y)' },
@@ -58,6 +77,39 @@ const rows = computed(() => allRows.filter(row => node.value?.kind !== 'panel' |
       </UiRow>
     </UiSection>
 
+    <UiSection v-if="!session.ui.selectedPart" title="整体等比缩放">
+      <UiRow label="当前大小的">
+        <UiNumber
+          :model-value="percent"
+          :min="0.1"
+          :max="10000"
+          :step="1"
+          :precision="2"
+          unit="%"
+          data-testid="scale-percent"
+          :disabled="!canScale"
+          @update="percent = $event"
+        />
+        <button
+          class="s-btn s-btn--sm"
+          data-testid="apply-selection-scale"
+          :disabled="!canScale || percent === 100"
+          @click="session.scaleSelection(percent / 100)"
+        >
+          应用
+        </button>
+      </UiRow>
+      <p class="scale-hint s-hint">
+        {{
+          !canScale
+            ? '请先解锁对象'
+            : nodes.length > 1
+              ? '50% 缩小一半，物体间距同步缩放。'
+              : '50% 缩小一半，200% 放大一倍。'
+        }}
+      </p>
+    </UiSection>
+
     <UiSection v-if="node && !session.ui.selectedPart" title="变换">
       <UiRow v-for="row in rows" :key="row.key" :label="row.label">
         <template v-if="row.key === 'scale'" #label>
@@ -82,6 +134,94 @@ const rows = computed(() => allRows.filter(row => node.value?.kind !== 'panel' |
       </UiRow>
     </UiSection>
 
+    <!-- Multi-selection tools -->
+    <UiSection v-if="nodes.length > 1" title="对齐与分布">
+      <div class="props__tools">
+        <button
+          class="s-icon-btn"
+          :disabled="transformCount < 2"
+          title="左对齐（X 最小）"
+          @click="session.nodes.align(0, 'min')"
+        >
+          <AlignStartVertical :size="15" />
+        </button>
+        <button
+          class="s-icon-btn"
+          :disabled="transformCount < 2"
+          title="X 居中"
+          @click="session.nodes.align(0, 'center')"
+        >
+          <AlignCenterVertical :size="15" />
+        </button>
+        <button
+          class="s-icon-btn"
+          :disabled="transformCount < 2"
+          title="右对齐（X 最大）"
+          @click="session.nodes.align(0, 'max')"
+        >
+          <AlignEndVertical :size="15" />
+        </button>
+        <span class="props__tools-sep" />
+        <button
+          class="s-icon-btn"
+          :disabled="transformCount < 2"
+          title="前对齐（Z 最小）"
+          @click="session.nodes.align(2, 'min')"
+        >
+          <AlignStartHorizontal :size="15" />
+        </button>
+        <button
+          class="s-icon-btn"
+          :disabled="transformCount < 2"
+          title="Z 居中"
+          @click="session.nodes.align(2, 'center')"
+        >
+          <AlignCenterHorizontal :size="15" />
+        </button>
+        <button
+          class="s-icon-btn"
+          :disabled="transformCount < 2"
+          title="后对齐（Z 最大）"
+          @click="session.nodes.align(2, 'max')"
+        >
+          <AlignEndHorizontal :size="15" />
+        </button>
+        <span class="props__tools-sep" />
+        <button
+          class="s-icon-btn"
+          :disabled="transformCount < 3"
+          title="沿 X 均匀分布"
+          @click="session.nodes.distribute(0)"
+        >
+          <AlignHorizontalDistributeCenter :size="15" />
+        </button>
+        <button
+          class="s-icon-btn"
+          :disabled="transformCount < 3"
+          title="沿 Z 均匀分布"
+          @click="session.nodes.distribute(2)"
+        >
+          <AlignVerticalDistributeCenter :size="15" />
+        </button>
+      </div>
+      <div class="s-buttons">
+        <button class="s-btn" :disabled="!canScale" @click="session.nodes.dropToGround()">
+          <ArrowDownToLine :size="13" />放到地面
+        </button>
+        <button
+          class="s-btn"
+          :disabled="transformCount < 2 || nodes.some(n => n.locked)"
+          @click="session.nodes.groupSelection()"
+        >
+          <Group :size="13" />组合
+        </button>
+        <button class="s-btn" :disabled="!canScale" data-testid="array-open" @click="shell.dialog = 'array'">
+          <Copy :size="13" />阵列
+        </button>
+      </div>
+      <p class="s-note s-hint">批量绑定设备：切换到「数据」页签。</p>
+    </UiSection>
+
     <AreaFields v-if="node?.kind === 'area'" :key="node.id" :node="node" />
     <PathFields v-if="node?.kind === 'path'" :key="node.id" :node="node" />
     <ModelMaterial v-if="node?.kind === 'model'" :key="node.id" :node="node" />
@@ -91,6 +231,9 @@ const rows = computed(() => allRows.filter(row => node.value?.kind !== 'panel' |
 </template>
 
 <style scoped>
+.scale-hint {
+  margin: 4px 12px;
+}
 .scale-lock {
   display: flex;
   align-items: center;
@@ -101,5 +244,18 @@ const rows = computed(() => allRows.filter(row => node.value?.kind !== 'panel' |
 .scale-lock input {
   margin: 0;
   accent-color: var(--s-accent);
+}
+.props__tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1px;
+  padding: 0 10px 6px;
+}
+.props__tools-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--s-line-2);
 }
 </style>

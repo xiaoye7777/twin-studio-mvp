@@ -226,6 +226,16 @@ export interface SceneTransform {
   scale: Vector3Tuple
 }
 export interface SceneSettingsV2 {
+  rendering?: {
+    campusLight: boolean
+    glass: boolean
+    foliage: boolean
+    flatShadows: boolean
+    anisotropy: 1 | 4 | 8
+    tone: 'neutral' | 'aces'
+    antialias: 'auto' | 'smaa' | 'fxaa'
+    mergeStatic: boolean
+  }
   helpers: { grid: boolean; axes: boolean }
   ground: { enabled: boolean; size: number; color: string }
   sky: {

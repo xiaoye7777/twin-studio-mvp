@@ -184,14 +184,18 @@ export function removeNodes(draft: Doc, ids: readonly string[]): Set<string> {
  * 复制节点（含子树）放在原节点后面。设备绑定不跟（一台设备只在一个地方）。
  * 面板和它关联的对象一起复制时，副本关联副本。返回新的顶层 id。
  */
-export function duplicateNodes(draft: Doc, ids: readonly string[], offset: [number, number, number]): string[] {
-  if (!ids.length) return []
+export function duplicateNodes(
+  draft: Doc,
+  ids: readonly string[],
+  offset: [number, number, number],
+  count = 1,
+): string[] {
+  if (!ids.length || !Number.isInteger(count) || count < 1 || count > 200) return []
   const nodes = draft.nodes
   const byId = indexNodes(nodes)
   const selected = new Set(ids)
   // Group in document order. Resolve all IDs before copying cross-subtree references.
   const groups = new Map<string, Node[]>()
-  const remap = new Map<string, string>()
   for (const node of nodes) {
     let root: string | undefined
     for (let n: Node | undefined = node; n; n = n.parentId ? byId.get(n.parentId) : undefined)
@@ -200,28 +204,40 @@ export function duplicateNodes(draft: Doc, ids: readonly string[], offset: [numb
     const group = groups.get(root) ?? []
     group.push(node)
     groups.set(root, group)
-    remap.set(node.id, newId(node.kind === 'model' ? 'instance' : 'node'))
   }
   if (!groups.size) return []
   const allocate = nameAllocator(draft)
   const after = new Map<string, Node[]>()
   const created: string[] = []
-  for (const id of selected) {
-    const originals = groups.get(id)
-    if (!originals) continue
-    const copies = originals.map(node => {
-      const copy = plain(node)
-      copy.id = remap.get(node.id)!
-      if (node.id === id) {
-        copy.name = allocate(node.name)
-        for (const axis of [0, 1, 2] as const) copy.transform.position[axis] += offset[axis]
-      } else copy.parentId = remap.get(node.parentId!)!
-      if (copy.kind === 'panel' && copy.panel.targetNodeId)
-        copy.panel.targetNodeId = remap.get(copy.panel.targetNodeId) ?? copy.panel.targetNodeId
-      return copy
-    })
-    after.set(originals.at(-1)!.id, copies)
-    created.push(remap.get(id)!)
+  // 同一批阵列只遍历一次文档。每份副本单独映射节点和跨子树引用。
+  const effects = draft.effects?.slice() ?? []
+  const interactions = draft.interactions?.slice() ?? []
+  for (let step = 1; step <= count; step++) {
+    const remap = new Map<string, string>()
+    for (const group of groups.values()) {
+      for (const node of group) remap.set(node.id, newId(node.kind === 'model' ? 'instance' : 'node'))
+    }
+    for (const id of selected) {
+      const originals = groups.get(id)
+      if (!originals) continue
+      const tail = originals.at(-1)!.id
+      const copies = after.get(tail) ?? []
+      for (const node of originals) {
+        const copy = plain(node)
+        copy.id = remap.get(node.id)!
+        if (node.id === id) {
+          copy.name = allocate(node.name)
+          for (const axis of [0, 1, 2] as const) copy.transform.position[axis] += offset[axis] * step
+        } else copy.parentId = remap.get(node.parentId!)!
+        if (copy.kind === 'panel' && copy.panel.targetNodeId)
+          copy.panel.targetNodeId = remap.get(copy.panel.targetNodeId) ?? copy.panel.targetNodeId
+        copies.push(copy)
+      }
+      after.set(tail, copies)
+      created.push(remap.get(id)!)
+    }
+    if (effects.length) for (const effect of copyEffects(effects, remap)) draft.effects!.push(effect)
+    if (interactions.length) for (const rule of copyInteractions(interactions, remap)) draft.interactions!.push(rule)
   }
   const next: Node[] = []
   for (const node of nodes) {
@@ -229,8 +245,6 @@ export function duplicateNodes(draft: Doc, ids: readonly string[], offset: [numb
     for (const copy of after.get(node.id) ?? []) next.push(copy)
   }
   draft.nodes = next
-  if (draft.effects?.length) draft.effects.push(...copyEffects(draft.effects, remap))
-  if (draft.interactions?.length) draft.interactions.push(...copyInteractions(draft.interactions, remap))
   return created
 }
 

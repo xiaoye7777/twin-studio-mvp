@@ -17,6 +17,8 @@ export class InfiniteGrid extends Mesh<PlaneGeometry, ShaderMaterial> {
           fadeDistance: { value: 400 },
         },
         vertexShader: /* glsl */ `
+          #include <common>
+          #include <logdepthbuf_pars_vertex>
           uniform float fadeDistance;
           varying vec3 vWorld;
           void main() {
@@ -24,8 +26,10 @@ export class InfiniteGrid extends Mesh<PlaneGeometry, ShaderMaterial> {
             p.xz += cameraPosition.xz;
             vWorld = p;
             gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+            #include <logdepthbuf_vertex>
           }`,
         fragmentShader: /* glsl */ `
+          #include <logdepthbuf_pars_fragment>
           uniform float cell; uniform float section; uniform vec3 color; uniform float fadeDistance;
           varying vec3 vWorld;
           float line(float size, float width) {
@@ -34,6 +38,7 @@ export class InfiniteGrid extends Mesh<PlaneGeometry, ShaderMaterial> {
             return 1.0 - min(min(grid.x, grid.y) / width, 1.0);
           }
           void main() {
+            #include <logdepthbuf_fragment>
             float d = distance(cameraPosition.xz, vWorld.xz);
             float fade = 1.0 - smoothstep(fadeDistance * 0.25, fadeDistance, d);
             float minor = line(cell, 1.0) * 0.22;
