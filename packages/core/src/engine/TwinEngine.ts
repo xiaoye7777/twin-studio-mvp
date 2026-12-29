@@ -41,6 +41,7 @@ import { type OutlineChannel, RenderPipeline } from './RenderPipeline'
 
 export interface TwinEngineOptions {
   quality?: QualitySetting
+  qualityPolicy?: 'editor' | 'viewer'
   /** Editor scenes keep the drawing buffer for thumbnails and screenshots. */
   preserveDrawingBuffer?: boolean
   /** Serve the Draco decoder from here instead of the bundled copy (rarely needed). */
@@ -92,6 +93,7 @@ export class TwinEngine {
   private readonly resizeObserver: ResizeObserver
   private grid: InfiniteGrid | null = null
   private axes: AxesHelper | null = null
+  private readonly qualityPolicy: 'editor' | 'viewer'
   private qualitySetting: QualitySetting
   private profile: QualityProfile
   private baseProfile: QualityLevel
@@ -144,6 +146,7 @@ export class TwinEngine {
     this.renderer.shadowMap.autoUpdate = false
     this.renderer.shadowMap.needsUpdate = true
     this.raycaster.firstHitOnly = true
+    this.qualityPolicy = options.qualityPolicy ?? 'editor'
     this.qualitySetting = options.quality ?? 'auto'
     this.baseProfile = this.resolveLevel(this.qualitySetting)
     this.profile = qualityProfiles[this.baseProfile]
@@ -156,10 +159,14 @@ export class TwinEngine {
     this.atmosphere = new Atmosphere(this.renderer, this.scene)
     this.loader = new ModelLoader({ renderer: this.renderer, dracoDecoderPath: options.dracoDecoderPath })
     this.pipeline = new RenderPipeline(this.renderer, this.scene, this.camera, this.profile)
-    this.adaptive = new AdaptiveQuality(({ scale, stepDown }) => {
-      if (stepDown && this.profile.level !== 'low') this.applyProfile(LOWER[this.profile.level])
-      else this.resize(scale)
-    })
+    this.adaptive = new AdaptiveQuality(
+      ({ scale, stepDown }) => {
+        if (stepDown && this.profile.level !== 'low') this.applyProfile(LOWER[this.profile.level])
+        else this.resize(scale)
+      },
+      0.6,
+      this.qualityPolicy,
+    )
     this.resizeObserver = new ResizeObserver(() => this.resize())
     this.resizeObserver.observe(canvas)
     canvas.addEventListener('webglcontextlost', this.onContextLost)
@@ -446,6 +453,7 @@ export class TwinEngine {
 
   private resolveLevel(setting: QualitySetting): QualityLevel {
     if (setting !== 'auto') return setting
+    if (this.qualityPolicy === 'viewer') return 'high'
     const gl = this.renderer.getContext()
     const info = gl.getExtension('WEBGL_debug_renderer_info')
     const gpu = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : ''
@@ -505,7 +513,11 @@ export class TwinEngine {
     const delta = Math.min(frameSeconds, 0.1)
     this.lastFrame = now
     this.elapsed += delta
-    if (!this.canvas.clientWidth || !this.canvas.clientHeight) return
+    if (!this.canvas.clientWidth || !this.canvas.clientHeight) {
+      this.adaptive.resetSamples()
+      this.rig.resetIdle()
+      return
+    }
     if (this.canvas.clientWidth !== this.width || this.canvas.clientHeight !== this.height) this.resize()
     this.renderFrame(delta)
     this.adaptive.sample(frameSeconds, this.qualitySetting === 'auto')
@@ -546,6 +558,8 @@ export class TwinEngine {
 
   private readonly onVisibility = (): void => {
     this.running = document.visibilityState !== 'hidden'
+    this.adaptive.resetSamples()
+    this.rig.resetIdle()
     if (this.running) this.lastFrame = performance.now()
   }
 
@@ -556,6 +570,9 @@ export class TwinEngine {
 
   private readonly onContextRestored = (): void => {
     this.contextLost = false
+    this.lastFrame = performance.now()
+    this.adaptive.resetSamples()
+    this.rig.resetIdle()
     // Three re-uploads geometry and textures lazily; the composer's targets and passes are rebuilt here.
     this.applyProfile(this.profile.level)
   }

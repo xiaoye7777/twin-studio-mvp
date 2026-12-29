@@ -109,6 +109,18 @@ const qualityOptions: Array<{ value: QualitySetting; label: string }> = [
       </div>
     </UiSection>
 
+    <UiSection title="镜头" :collapsible="false">
+      <UiRow label="自动旋转" hint="预览和数据大屏静置 10 秒后开始环绕，操作时暂停">
+        <UiSwitch
+          aria-label="自动旋转"
+          data-testid="auto-rotate"
+          :model-value="settings.autoRotate ?? false"
+          @update:model-value="session.updateSettings(s => void (s.autoRotate = $event), '自动旋转')"
+        />
+      </UiRow>
+      <p class="env__note s-hint">预览和大屏静置 10 秒后旋转，操作时暂停。</p>
+    </UiSection>
+
     <UiSection title="渲染细节">
       <UiRow v-for="[key, label, hint] in switches" :key="key" :label="label" :hint="hint">
         <UiSwitch :model-value="rendering[key]" @update:model-value="renderOption({ [key]: $event })" />

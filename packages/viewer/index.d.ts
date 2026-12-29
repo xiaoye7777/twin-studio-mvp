@@ -226,6 +226,7 @@ export interface SceneTransform {
   scale: Vector3Tuple
 }
 export interface SceneSettingsV2 {
+  autoRotate?: boolean
   rendering?: {
     campusLight: boolean
     glass: boolean
@@ -422,6 +423,8 @@ export const TwinSceneViewer: DefineComponent<
     onTargetClick?: (event: ViewerTargetClick) => void
     onLoaded?: (info: ViewerLoadedEvent) => void
     onError?: (message: string) => void
+    /** Overrides the scene idle rotation setting when provided. */
+    autoRotate?: boolean
     /** Defaults to auto. Set low, medium or high to use a fixed quality tier. */
     quality?: ViewerQuality
     /** Show the scene's info panels. Default true; hosts with their own UI can turn it off. */

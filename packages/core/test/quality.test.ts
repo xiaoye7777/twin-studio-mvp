@@ -29,3 +29,33 @@ describe('adaptive render quality', () => {
     expect(change).not.toHaveBeenCalled()
   })
 })
+
+describe('dashboard clarity policy', () => {
+  it('keeps full scale above 5 FPS and ignores a single slow window or background pause', () => {
+    const change = vi.fn()
+    const adaptive = new AdaptiveQuality(change, 0.6, 'viewer')
+    for (let i = 0; i < 100; i++) adaptive.sample(1 / 6, true)
+    adaptive.resetSamples()
+    for (let i = 0; i < 5; i++) adaptive.sample(0.2, true)
+    for (let i = 0; i < 20; i++) adaptive.sample(1 / 20, true)
+    adaptive.sample(1.5, true)
+    adaptive.resetSamples()
+    adaptive.sample(1, true)
+    expect(adaptive.scale).toBe(1)
+    expect(change).not.toHaveBeenCalled()
+  })
+
+  it('only rescales at sustained 5 FPS or below, never downgrades the high profile, then recovers', () => {
+    const change = vi.fn()
+    const adaptive = new AdaptiveQuality(change, 0.6, 'viewer')
+    for (let i = 0; i < 10; i++) adaptive.sample(0.2, true)
+    expect(adaptive.scale).toBeCloseTo(0.85)
+    for (let i = 0; i < 8; i++) adaptive.sample(1.2, true)
+    expect(adaptive.scale).toBeCloseTo(0.6)
+    expect(change.mock.calls.every(([sample]) => !sample.stepDown)).toBe(true)
+    for (let i = 0; i < 16 * 20; i++) adaptive.sample(1 / 16, true)
+    expect(adaptive.scale).toBe(1)
+    for (let i = 0; i < 12; i++) adaptive.sample(0.5, false)
+    expect(adaptive.scale).toBe(1)
+  })
+})

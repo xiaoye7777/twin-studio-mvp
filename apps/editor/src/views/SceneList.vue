@@ -4,7 +4,7 @@ import { ElMessage } from 'element-plus'
 import { Box, ChevronDown, Plus, Sparkles } from 'lucide-vue-next'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import type { ProjectInfo } from '@/api/adapter'
+import type { ProjectFields, ProjectInfo } from '@/api/adapter'
 import { campusExamples, createCampus } from '@/demo/createCampus'
 import UiDropdown from '@/components/ui/UiDropdown.vue'
 import ProjectCard from '@/components/project/ProjectCard.vue'
@@ -58,7 +58,7 @@ function open(project: ProjectInfo): void {
   void router.push({ name: 'editor', params: { projectId: project.id } })
 }
 
-async function submit(value: { name: string; description: string }): Promise<void> {
+async function submit(value: ProjectFields): Promise<void> {
   const editing = dialog.value?.project
   submitting.value = true
   try {

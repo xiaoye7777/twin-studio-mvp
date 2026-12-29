@@ -140,11 +140,14 @@ Project 示例。标题输入范围为 2–40 个字符，描述最多 200 个�
 ```json
 {
   "id": "p_01", "name": "储能站", "description": "一期设备",
+  "publishStatus": "unpublished",
   "coverUrl": "/api/v1/projects/p_01/cover?v=2",
   "coverSource": "bookmark", "coverBookmarkId": "view_01",
   "createdAt": "2026-11-20T01:00:00.000Z", "updatedAt": "2026-11-20T02:00:00.000Z"
 }
 ```
+
+项目列表和详情返回 `publishStatus`，取值为 `unpublished`（未发布，创建及旧数据默认值）或 `published`（已发布）。卡片「编辑信息」通过原有 `PATCH /projects/{id}` 修改，例如 `{"publishStatus":"published"}`。未传该字段时保留原值。该状态仅用于列表展示与筛选，独立于场景文档、版本和访问权限。内网服务需持久化并返回此字段。
 
 封面 PUT 有三种语义。写封面只更新封面及其来源，保留项目的 `updatedAt`。
 
@@ -153,6 +156,8 @@ Project 示例。标题输入范围为 2–40 个字符，描述最多 200 个�
 - `?source=upload` 采用用户上传图片，来源为 `upload`，清空 `coverBookmarkId`。两个手动来源不能同时指定。替换成功后返回新版本 URL，使卡片立即刷新。
 
 ## 4. 场景文档的加载和保存
+
+`document.settings.autoRotate` 为可选布尔值。默认关闭，开启后编辑器预览和 Viewer 在静置 10 秒后开始旋转。
 
 `GET /projects/{id}/scene` 返回 `{revision, updatedAt, document}`。项目存在但从未保存时返回 HTTP 200，内容如下。
 

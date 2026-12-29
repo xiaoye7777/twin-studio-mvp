@@ -17,6 +17,7 @@ import {
   type AssetInfo,
   type CoverSelection,
   type ModelPresentation,
+  type ProjectFields,
   type ProjectInfo,
   type SceneConflict,
 } from './adapter'
@@ -36,7 +37,7 @@ export const projectApi = {
       await request(adapter.projectsPath(), { method: 'POST', json: adapter.createProjectBody({ name, description }) }),
     )
   },
-  async update(id: string, patch: { name: string; description: string }): Promise<ProjectInfo> {
+  async update(id: string, patch: ProjectFields): Promise<ProjectInfo> {
     return adapter.toProject(
       await request(adapter.projectPath(id), { method: 'PATCH', json: adapter.updateProjectBody(patch) }),
     )

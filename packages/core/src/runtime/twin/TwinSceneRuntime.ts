@@ -71,7 +71,7 @@ export class TwinSceneRuntime {
     private readonly onClick: (event: ViewerTargetClick) => void,
     private readonly options: TwinSceneRuntimeOptions = {},
   ) {
-    this.engine = new TwinEngine(canvas, { quality: options.quality ?? 'auto' })
+    this.engine = new TwinEngine(canvas, { quality: options.quality ?? 'auto', qualityPolicy: 'viewer' })
     this.sync = new SceneSync(this.engine, assets)
     this.resolver = new BindingTargetResolver(
       id => this.sync.objectFor(id),
@@ -92,6 +92,7 @@ export class TwinSceneRuntime {
       const { warnings } = await this.sync.mount(document)
       if (this.disposed) return []
       this.roots = this.sync.roots
+      this.setAutoRotate()
       this.panels.setDocument(document)
       if (!document.cameraView) await this.engine.fitAll(0)
       this.data.initialize(document.projectId, document.bindings)
@@ -257,6 +258,10 @@ export class TwinSceneRuntime {
   resetView(duration = 1): Promise<boolean> {
     const view = this.document?.cameraView
     return view ? this.engine.flyTo(view, duration) : this.engine.fitAll(duration)
+  }
+
+  setAutoRotate(enabled?: boolean): void {
+    this.engine.rig.setAutoRotate(enabled ?? this.document?.settings.autoRotate ?? false)
   }
 
   setQuality(quality: ViewerQuality): void {

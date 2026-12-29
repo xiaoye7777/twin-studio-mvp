@@ -1,6 +1,6 @@
 # 数据大屏接入 Twin Studio 3D 场景
 
-给在**数据大屏仓库**工作的 GLM 5.4。本文对应 `@twin-studio/viewer@0.14.3`、Vue 3 和 v2 场景文档。交付目标是让用户能在大屏看到已保存的场景、点击箱子查看数据、从设备列表聚焦箱子，以及选择镜头切换视角。
+给在**数据大屏仓库**工作的 GLM 5.4。本文对应 `@twin-studio/viewer@0.15.0`、Vue 3 和 v2 场景文档。交付目标是让用户能在大屏看到已保存的场景、点击箱子查看数据、从设备列表聚焦箱子，以及选择镜头切换视角。
 
 **最小接入只有一行：** `<TwinSceneViewer :scene="sceneDocument" />`。大屏负责选择项目、读取场景和展示业务界面。Viewer 负责模型 ID 去重、批量取下载地址、从对象存储下载文件、渲染场景，以及运行场景里保存的数据源与交互规则。
 
@@ -16,20 +16,22 @@ mkdir -p release
 (cd packages/viewer && npm pack --pack-destination ../../release)
 ```
 
-- 将 `release/twin-studio-viewer-0.14.3.tgz` 交给大屏同事。以下命令在**大屏前端项目**执行，假设收到的包已放入项目的 `vendor/`。使用项目现有的 Vue 3.5（兼容范围 `^3.5.0`），Three.js 版本为 `0.184.0`。团队或 CI 通过同一份包或内网制品库安装。
+- 将 `release/twin-studio-viewer-0.15.0.tgz` 交给大屏同事。以下命令在**大屏前端项目**执行，假设收到的包已放入项目的 `vendor/`。使用项目现有的 Vue 3.5（兼容范围 `^3.5.0`），Three.js 版本为 `0.184.0`。团队或 CI 通过同一份包或内网制品库安装。
 
 ```sh
-pnpm add ./vendor/twin-studio-viewer-0.14.3.tgz three@0.184.0
+pnpm add ./vendor/twin-studio-viewer-0.15.0.tgz three@0.184.0
 pnpm list @twin-studio/viewer vue three --depth=0
 ```
 
 Viewer 从 0.14.2 起支持部件交互。需要区分同一模型中的不同部件时，读取 `interaction-event` 的 `sourceTarget.instanceId` 和 `sourceTarget.assetNodeId`（`type === "asset-node"`）。
 
-Viewer 默认根据本机性能自动调整画质。大屏无需传参，已显式传入 `quality="high"` 的页面可移除该属性以启用自动模式。
+Viewer 默认以高清档和完整渲染比例启动。自动模式每秒统计一次，连续两个统计窗口都不超过 5 FPS 才逐步降低分辨率，最低为原比例的 60%。帧率持续恢复到 10 FPS 及以上时逐步恢复清晰度。传 `quality="high"` 可始终固定高清。
+
+自动旋转默认跟随场景的 `settings.autoRotate`，缺省为关闭。开启后静置 10 秒，镜头绕当前观察点缓慢旋转。鼠标移动、拖拽、缩放、聚焦或切换镜头都会重新计时。大屏可用 `<TwinSceneViewer :scene="scene" :auto-rotate="enabled" />` 绑定布尔值，运行时覆盖场景设置，无需重载。
 
 ## 2. 从大屏选项目，到 Viewer 显示场景
 
-1. 大屏已有项目选择器时，取当前选中的 `projectId`。MVP 的项目列表为 `GET /api/v1/projects`，列表项的 `id` 是项目 ID。内网已有项目服务时沿用该服务。
+1. 大屏已有项目选择器时，取当前选中的 `projectId`。MVP 的项目列表为 `GET /api/v1/projects`，列表项的 `id` 是项目 ID。内网已有项目服务时沿用该服务。若只列出已发布场景，在项目列表上用 `projects.filter(p => p.publishStatus === 'published')`。缺少字段的旧项目按未发布处理。该字段只用于展示与筛选，访问权限仍由后端校验。
 2. 用大屏现有的鉴权请求客户端调用 `GET /api/v1/projects/{projectId}/scene`。原始响应格式为 `{ code, msg, data: { revision, updatedAt, document } }`。把 **`data.document`** 交给 Viewer。如果请求客户端已经返回了内层 `data`，直接取 `result.document`。当 `document === null` 时显示“场景尚未保存”。
 3. 如果拿到的是一个直接返回**场景文档本身**的 JSON 文件地址，可以把该地址作为 `scene`。需要业务请求头才能下载的场景文件，由大屏鉴权读取、解析 JSON 后传对象。浏览器本地选择的文件同理，可用 `JSON.parse(await file.text())`。
 4. 挂载 Viewer，导入 `@twin-studio/viewer/style.css`，给父容器明确的高度。Viewer 完成加载后触发 `loaded`。从此时开始调用组件 ref 上的设备、对象和镜头方法。切项目时，用新的项目 ID 作为组件 `key`，一起清除旧的选中项、详情和镜头列表。

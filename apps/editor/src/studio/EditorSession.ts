@@ -294,6 +294,8 @@ export class EditorSession {
     const { document: next, previous } = change
     this.saveAttempt = null
     this.doc.value = next
+    if (this.ui.mode === 'preview' && next.settings.autoRotate !== previous.settings.autoRotate)
+      this.engine.rig.setAutoRotate(next.settings.autoRotate ?? false)
     this.ui.canUndo = this.store.canUndo
     this.ui.canRedo = this.store.canRedo
     this.ui.undoLabel = this.store.undoLabel ?? ''
@@ -665,6 +667,7 @@ export class EditorSession {
     this.ui.contextMenu = null
     this.drawing.ruler.completed.visible = false
     this.ui.mode = 'preview'
+    this.engine.rig.setAutoRotate(this.doc.value.settings.autoRotate ?? false)
     this.panelLayer.setPlaying(true)
     this.engine.setHelpers({ grid: false, axes: false })
     this.engine.setOutlined('hover', [])
@@ -715,6 +718,7 @@ export class EditorSession {
     this.previewInteractions.dispose()
     this.previewInteractions = null
     this.ui.previewEventName = ''
+    this.engine.rig.setAutoRotate(false)
     this.engine.rig.cancelFlight()
     this.panelLayer.setPlaying(false)
     this.drawing.ruler.completed.visible = true

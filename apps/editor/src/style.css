@@ -83,8 +83,8 @@ input {
 .studio-dialog :is(.el-dialog__header, .el-message-box__header) {
   position: relative;
   flex: none;
-  padding: 19px 60px 16px var(--dialog-gutter);
-  border-bottom: 1px solid var(--s-line);
+  padding: 20px 60px 8px var(--dialog-gutter);
+  border: 0;
 }
 .studio-dialog :is(.el-dialog__title, .el-message-box__title) {
   color: var(--s-fg);
@@ -107,7 +107,7 @@ input {
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 20px var(--dialog-gutter);
+  padding: 12px var(--dialog-gutter) 20px;
   color: var(--s-fg-2);
   font-size: 13px;
   line-height: 1.6;
@@ -120,9 +120,9 @@ input {
   flex-wrap: wrap;
   gap: 8px;
   margin: 0;
-  padding: 13px var(--dialog-gutter);
-  border-top: 1px solid var(--s-line);
-  background: color-mix(in srgb, var(--s-panel-2) 65%, var(--s-panel));
+  padding: 4px var(--dialog-gutter) 20px;
+  border: 0;
+  background: transparent;
 }
 .studio-dialog :is(.el-dialog__footer .s-btn, .el-message-box__btns .el-button) {
   height: 34px;

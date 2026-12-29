@@ -9,11 +9,15 @@ import type { AssetType, SceneDocument } from '@twin-studio/core'
 
 export type CoverSelection = { bookmarkId: string } | { source: 'upload' }
 
-export interface ProjectInfo {
-  id: string
+export type PublishStatus = 'unpublished' | 'published'
+export interface ProjectFields {
   name: string
-  /** 描述；没填是空字符串。 */
   description: string
+  publishStatus?: PublishStatus
+}
+
+export interface ProjectInfo extends ProjectFields {
+  id: string
   coverUrl: string | null
   coverSource?: 'auto' | 'bookmark' | 'upload'
   /** 最近一次封面来自镜头时记录它的 ID。 */
@@ -89,7 +93,7 @@ export interface ApiAdapter {
 
   // 请求：把前端的数据翻译成后端要的结构
   createProjectBody(input: { name: string; description: string }): unknown
-  updateProjectBody(input: { name: string; description: string }): unknown
+  updateProjectBody(input: ProjectFields): unknown
   saveSceneBody(input: { baseRevision: number; saveId: string; document: SceneDocument }): unknown
   renameAssetBody(title: string): unknown
   uploadAssetForm(file: File, assetType: AssetType, presentation?: ModelPresentation): FormData
@@ -110,7 +114,11 @@ export interface ApiAdapter {
 /** 后端没返回描述时当作空。 */
 function toProjectInfo(raw: unknown): ProjectInfo {
   const project = raw as ProjectInfo
-  return { ...project, description: project.description ?? '' }
+  return {
+    ...project,
+    description: project.description ?? '',
+    publishStatus: project.publishStatus === 'published' ? 'published' : 'unpublished',
+  }
 }
 
 export const defaultAdapter: ApiAdapter = {

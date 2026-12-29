@@ -18,6 +18,7 @@ interface Project {
   id: string
   name: string
   description: string
+  publishStatus: 'unpublished' | 'published'
   coverUrl: string | null
   coverSource?: 'auto' | 'bookmark' | 'upload'
   coverBookmarkId?: string | null
@@ -73,7 +74,10 @@ const coverFile = (id: string) => file('covers', `${id}.jpg`)
 const contentFile = (id: string) => file('files', id)
 
 function readProjects(): Project[] {
-  return readJson<Project[]>(projectsFile(), [])
+  return readJson<Project[]>(projectsFile(), []).map(project => ({
+    ...project,
+    publishStatus: project.publishStatus ?? 'unpublished',
+  }))
 }
 
 function writeProjects(projects: Project[]): void {
@@ -157,6 +161,7 @@ async function handleProjects(request: IncomingMessage, parts: string[], query: 
         id: `p_${randomUUID()}`,
         name: name.trim(),
         description: description?.trim() ?? '',
+        publishStatus: 'unpublished',
         coverUrl: null,
         createdAt: now,
         updatedAt: now,
@@ -190,13 +195,17 @@ async function handleProjects(request: IncomingMessage, parts: string[], query: 
   }
   if (request.method === 'GET') return ok(project)
   if (request.method === 'PATCH') {
-    const { name, description } = JSON.parse(raw.toString()) as {
+    const { name, description, publishStatus } = JSON.parse(raw.toString()) as {
       name?: string
       description?: string
+      publishStatus?: unknown
     }
+    if (publishStatus !== undefined && publishStatus !== 'published' && publishStatus !== 'unpublished')
+      return fail(400, 40000, '发布状态无效')
     if (name !== undefined && !name.trim()) return fail(400, 40000, '项目名称不能为空')
     if (name !== undefined) project.name = name.trim()
     if (description !== undefined) project.description = description.trim()
+    if (publishStatus !== undefined) project.publishStatus = publishStatus
     project.updatedAt = new Date().toISOString()
     writeProjects(projects)
     return ok(project)

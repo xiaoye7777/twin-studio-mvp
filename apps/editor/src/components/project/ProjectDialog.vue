@@ -1,21 +1,28 @@
 <script setup lang="ts">
 /** 新建场景和编辑场景信息共用的对话框：标题、描述。 */
 import { computed, ref, watch } from 'vue'
+import type { ProjectFields, PublishStatus } from '@/api/adapter'
+import UiSegmented from '@/components/ui/UiSegmented.vue'
 
 const props = defineProps<{
   modelValue: boolean
   title: string
   confirmText: string
   /** 打开时填进输入框的内容。 */
-  initial?: { name: string; description: string } | null
+  initial?: ProjectFields | null
   busy?: boolean
 }>()
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
-  submit: [value: { name: string; description: string }]
+  submit: [value: ProjectFields]
 }>()
 const name = ref('')
 const description = ref('')
+const publishStatus = ref<PublishStatus>('unpublished')
+const statusOptions = [
+  { value: 'unpublished', label: '未发布' },
+  { value: 'published', label: '已发布' },
+] as const
 const attempted = ref(false)
 const error = computed(() =>
   attempted.value && (name.value.trim().length < 2 || name.value.trim().length > 40) ? '标题为 2–40 个字符' : '',
@@ -27,6 +34,7 @@ watch(
     if (!open) return
     name.value = props.initial?.name ?? ''
     description.value = props.initial?.description ?? ''
+    publishStatus.value = props.initial?.publishStatus ?? 'unpublished'
     attempted.value = false
   },
 )
@@ -36,7 +44,10 @@ function submit(): void {
   const text = name.value.trim()
   attempted.value = true
   if (error.value) return
-  emit('submit', { name: text, description: description.value.trim() })
+  const fields: ProjectFields = { name: text, description: description.value.trim() }
+  if (props.initial && publishStatus.value !== (props.initial.publishStatus ?? 'unpublished'))
+    fields.publishStatus = publishStatus.value
+  emit('submit', fields)
 }
 </script>
 
@@ -75,6 +86,10 @@ function submit(): void {
         data-testid="project-description-input"
       />
     </label>
+    <div v-if="initial" class="field field--status">
+      <span>发布状态</span>
+      <UiSegmented v-model="publishStatus" :options="statusOptions" aria-label="发布状态" />
+    </div>
     <template #footer>
       <button class="s-btn" @click="emit('update:modelValue', false)">取消</button>
       <button class="s-btn s-btn--primary" :disabled="busy" data-testid="project-create" @click="submit">
@@ -92,6 +107,18 @@ function submit(): void {
   color: var(--s-fg-2);
   font-size: 12px;
   font-weight: 550;
+}
+.field--status {
+  flex-direction: row;
+  align-items: center;
+  gap: 20px;
+}
+.field--status :deep(.ui-seg) {
+  max-width: 180px;
+}
+.field--status :deep(.ui-seg__item) {
+  height: 26px;
+  font-size: 12px;
 }
 .field small {
   font-weight: 400;

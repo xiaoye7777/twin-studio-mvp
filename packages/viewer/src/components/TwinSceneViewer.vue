@@ -27,7 +27,9 @@ const props = withDefaults(
     /** 资源 ID → 文件地址（也可以直接给 Blob）。 */
     resolveAsset?: AssetResolver
     assetApi?: ViewerAssetApi
-    /** 默认按设备和运行帧率自动调整画质。 */
+    /** 未指定时跟随场景设置。 */
+    autoRotate?: boolean
+    /** 默认高清起步，持续不超过 5 FPS 时才降低分辨率。 */
     quality?: ViewerQuality
     focusOnClick?: ViewerClickFocus
     /** 显示场景里的信息面板；宿主有自己的界面时可以关掉。 */
@@ -37,6 +39,7 @@ const props = withDefaults(
   }>(),
   {
     quality: 'auto',
+    autoRotate: undefined,
     focusOnClick: false,
     panels: true,
     dataRequestHeaders: undefined,
@@ -128,6 +131,7 @@ async function load(): Promise<void> {
     session.value = runtime
     const result = [...dropped, ...(await runtime.load(document))]
     if (!mounted || request !== generation) return
+    runtime.setAutoRotate(props.autoRotate)
     warnings.value = result
     emit('loaded', {
       bookmarks: runtime.getBookmarks(),
@@ -161,6 +165,10 @@ watch(
 watch(
   () => props.quality,
   quality => session.value?.setQuality(quality),
+)
+watch(
+  () => props.autoRotate,
+  enabled => session.value?.setAutoRotate(enabled),
 )
 watch(
   () => props.panels,

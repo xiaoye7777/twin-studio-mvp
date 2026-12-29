@@ -38,7 +38,16 @@ const menu = computed<MenuSections>(() => [
     </button>
     <div class="card__body">
       <div class="card__text">
-        <h3 :title="project.name">{{ project.name }}</h3>
+        <div class="card__title">
+          <h3 :title="project.name">{{ project.name }}</h3>
+          <span
+            class="card__status"
+            :class="{ 'is-published': project.publishStatus === 'published' }"
+            data-testid="project-status"
+          >
+            {{ project.publishStatus === 'published' ? '已发布' : '未发布' }}
+          </span>
+        </div>
         <p v-if="project.description" class="card__description" :title="project.description">
           {{ project.description }}
         </p>
@@ -109,6 +118,34 @@ const menu = computed<MenuSections>(() => [
 .card__text {
   min-width: 0;
   flex: 1;
+}
+.card__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.card__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 17px;
+  font-weight: 500;
+  color: var(--s-fg-2);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.card__status::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.card__status.is-published {
+  color: var(--s-ok);
 }
 .card__text h3 {
   overflow: hidden;

@@ -85,19 +85,25 @@ export class AdaptiveQuality {
   constructor(
     private readonly onChange: (change: { scale: number; stepDown: boolean }) => void,
     private readonly minScale = 0.6,
+    private readonly policy: 'editor' | 'viewer' = 'editor',
   ) {}
 
   reset(): void {
+    this.scale = 1
+    this.resetSamples()
+  }
+
+  resetSamples(): void {
     this.frames = 0
     this.elapsed = 0
     this.slowWindows = 0
     this.fastWindows = 0
-    this.scale = 1
   }
 
   /** Feed frame times in seconds; decisions are made over one-second windows. */
   sample(delta: number, adaptive: boolean): void {
-    if (delta <= 0 || delta > 1) return
+    const viewer = this.policy === 'viewer'
+    if (!Number.isFinite(delta) || delta <= 0 || (!viewer && delta > 1)) return
     this.frames++
     this.elapsed += delta
     if (this.elapsed < 1) return
@@ -105,15 +111,18 @@ export class AdaptiveQuality {
     this.frames = 0
     this.elapsed = 0
     if (!adaptive) return
-    if (this.fps < 42) {
+    // Keep the SDK at full clarity unless two consecutive windows are at or below 5 FPS.
+    const slow = viewer ? this.fps <= 5 : this.fps < 42
+    const recovering = viewer ? this.fps >= 10 : this.fps > 57
+    if (slow) {
       this.fastWindows = 0
       if (++this.slowWindows < 2) return
       this.slowWindows = 0
       if (this.scale > this.minScale + 0.001) {
         this.scale = Math.max(this.minScale, this.scale - 0.15)
         this.onChange({ scale: this.scale, stepDown: false })
-      } else this.onChange({ scale: this.scale, stepDown: true })
-    } else if (this.fps > 57 && this.scale < 1) {
+      } else if (!viewer) this.onChange({ scale: this.scale, stepDown: true })
+    } else if (recovering && this.scale < 1) {
       this.slowWindows = 0
       if (++this.fastWindows < 4) return
       this.fastWindows = 0

@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
-import type { ProjectInfo } from '@/api/adapter'
+import type { ProjectFields, ProjectInfo } from '@/api/adapter'
 import { projectApi } from '@/api/repositories'
 
 /** 场景列表。数据都在后端，这里只是当前页面的缓存。 */
@@ -27,7 +27,7 @@ export const useProjectStore = defineStore('project', () => {
     return project
   }
 
-  async function update(id: string, patch: { name: string; description: string }): Promise<void> {
+  async function update(id: string, patch: ProjectFields): Promise<void> {
     const updated = await projectApi.update(id, patch)
     projects.value = projects.value.map(project => (project.id === id ? updated : project))
   }

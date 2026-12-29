@@ -26,6 +26,8 @@ export const defaultRendering: Readonly<z.infer<typeof renderingSchema>> = {
 
 /** 场景的外观。设备性能决定能渲染多少（见引擎的画质档位），但不会改动这份设置。 */
 export const SceneSettingsSchemaV2 = z.object({
+  /** 仅在预览和大屏中，闲置十秒后环绕当前目标。 */
+  autoRotate: z.boolean().optional(),
   rendering: renderingSchema.optional(),
   /** 编辑器的辅助线；Viewer 不显示。 */
   helpers: z.object({ grid: z.boolean(), axes: z.boolean() }),
@@ -139,7 +141,13 @@ export const scenePresets: ReadonlyArray<{ id: string; name: string; apply: (s: 
     {
       id: 'default',
       name: '默认外观',
-      apply: s => ({ ...createDefaultSceneSettingsV2(), ground: s.ground, helpers: s.helpers, weather: s.weather }),
+      apply: s => ({
+        ...createDefaultSceneSettingsV2(),
+        autoRotate: s.autoRotate,
+        ground: s.ground,
+        helpers: s.helpers,
+        weather: s.weather,
+      }),
     },
     {
       id: 'day',

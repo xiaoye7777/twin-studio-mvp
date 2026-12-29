@@ -57,12 +57,14 @@ export class CameraRig {
   private flight: Flight | null = null
   /** Degrees per second; 0 disables idle rotation. */
   autoRotateSpeed = 0
+  private interacting = false
+  private resumeAt = 0
   private readonly position = new Vector3()
   private readonly target = new Vector3()
 
   constructor(
     readonly camera: PerspectiveCamera,
-    dom: HTMLElement,
+    private readonly dom: HTMLElement,
   ) {
     this.controls = new CameraControls(camera, dom)
     this.controls.dollyToCursor = true
@@ -71,7 +73,31 @@ export class CameraRig {
     this.controls.maxPolarAngle = Math.PI * 0.495
     this.controls.minDistance = 0.5
     this.controls.maxDistance = 8000
-    this.controls.addEventListener('controlstart', () => this.cancelFlight())
+    this.controls.addEventListener('controlstart', this.startInteraction)
+    this.controls.addEventListener('controlend', this.endInteraction)
+    this.controls.addEventListener('control', this.resetIdle)
+    dom.addEventListener('pointermove', this.resetIdle)
+    dom.addEventListener('pointerdown', this.resetIdle)
+    dom.addEventListener('wheel', this.resetIdle, { passive: true })
+  }
+
+  setAutoRotate(enabled: boolean): void {
+    this.autoRotateSpeed = enabled ? 3 : 0
+    this.resetIdle()
+  }
+
+  readonly resetIdle = (): void => {
+    this.resumeAt = performance.now() + 10_000
+  }
+
+  private readonly startInteraction = (): void => {
+    this.interacting = true
+    this.cancelFlight()
+  }
+
+  private readonly endInteraction = (): void => {
+    this.interacting = false
+    this.resetIdle()
   }
 
   /**
@@ -95,6 +121,8 @@ export class CameraRig {
   }
   set enabled(value: boolean) {
     this.controls.enabled = value
+    if (!value) this.endInteraction()
+    else this.resetIdle()
   }
 
   get flying(): boolean {
@@ -122,9 +150,16 @@ export class CameraRig {
       )
       if (t >= 1) {
         this.flight = null
+        this.resetIdle()
         flight.resolve(true)
       }
-    } else if (this.autoRotateSpeed && this.controls.enabled) {
+    } else if (
+      this.autoRotateSpeed &&
+      this.controls.enabled &&
+      !this.interacting &&
+      performance.now() >= this.resumeAt
+    ) {
+      // Orbit the current target, preserving distance and elevation.
       void this.controls.rotate(MathUtils.degToRad(this.autoRotateSpeed) * delta, 0, false)
     }
     return this.controls.update(delta) || flight !== null
@@ -191,6 +226,7 @@ export class CameraRig {
   }
 
   cancelFlight(): void {
+    this.resetIdle()
     const flight = this.flight
     this.flight = null
     flight?.resolve(false)
@@ -218,6 +254,12 @@ export class CameraRig {
 
   dispose(): void {
     this.cancelFlight()
+    this.controls.removeEventListener('controlstart', this.startInteraction)
+    this.controls.removeEventListener('controlend', this.endInteraction)
+    this.controls.removeEventListener('control', this.resetIdle)
+    this.dom.removeEventListener('pointermove', this.resetIdle)
+    this.dom.removeEventListener('pointerdown', this.resetIdle)
+    this.dom.removeEventListener('wheel', this.resetIdle)
     this.controls.dispose()
   }
 }
